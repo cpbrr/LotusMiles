@@ -5,9 +5,25 @@
    ========================================================================== */
 
 let sessionToken = '';
-let authMethod = 'email'; // email | phone | bsv | token
+let authMethod = 'email'; // email | phone | bsv
 let connectedMemberNumber = '';
 function token(){ return sessionToken; }
+
+/* ---- admin (developer tools) visibility ----
+   The server decides who is admin (GET /api/admin/check compares the
+   signed-in account's membership number against the ADMIN_MEMBER_ID env
+   var, server-side). The body class only shows/hides the dev-tools UI —
+   the dev endpoints themselves are gated on the server, so hiding here is
+   purely cosmetic. */
+async function refreshAdminStatus(){
+  document.body.classList.remove('is-admin');
+  if(!token()) return;
+  try{
+    const r = await fetch('/api/admin/check', { headers: {'X-Auth-Token': token()} });
+    const j = await r.json();
+    if(j && j.admin) document.body.classList.add('is-admin');
+  }catch(e){ /* stay hidden */ }
+}
 
 // Thrown by callSearch() whenever the API responds 401, so an expired token
 // can be handled identically (bubble up, stop the in-flight work, prompt
@@ -67,6 +83,7 @@ function openAuthModal(pending){
 // member page falls back to its sign-in prompt, search prompts on next use).
 function logout(){
   sessionToken = '';
+  document.body.classList.remove('is-admin');
   setConn(false);
   closeAuthModal();
   setAuthStatus('');
@@ -86,6 +103,7 @@ function closeAuthModal(){
 }
 function authSuccess(){
   setConn(true);
+  refreshAdminStatus();
   const resume = pendingAction;
   closeAuthModal();
   authListeners.forEach(cb=>{ try{ cb(); }catch(e){} });
@@ -107,13 +125,10 @@ $('modalClose').addEventListener('click', closeAuthModal);
 $('authModal').addEventListener('click', (e)=>{ if(e.target === $('authModal')) closeAuthModal(); });
 document.addEventListener('keydown', (e)=>{ if(e.key==='Escape' && $('authModal').classList.contains('open')) closeAuthModal(); });
 
-/* ---- auth method tabs (email / phone / bsv / token) ---- */
+/* ---- auth method tabs (email / phone / bsv) ---- */
 function setAuthMethod(m){
   authMethod = m;
   document.querySelectorAll('#authTabs .chip').forEach(c=>c.classList.toggle('sel', c.dataset.method===m));
-  const isToken = m==='token';
-  $('loginForms').style.display = isToken ? 'none' : '';
-  $('tokenForm').style.display  = isToken ? '' : 'none';
   $('emailField').style.display = m==='email' ? '' : 'none';
   $('phoneField').style.display = m==='phone' ? '' : 'none';
   $('bsvField').style.display   = m==='bsv'   ? '' : 'none';
@@ -142,11 +157,6 @@ const COUNTRY_CODES = [
   });
 })();
 
-$('toggleToken').addEventListener('click', ()=>{
-  const t=$('token'); t.type = t.type==='password'?'text':'password';
-  $('toggleToken').textContent = t.type==='password'?'Show':'Hide';
-});
-
 $('loginBtn').addEventListener('click', async ()=>{
   const password=$('loginPass').value;
   let username='', phoneCode='';
@@ -172,12 +182,4 @@ $('loginBtn').addEventListener('click', async ()=>{
     authSuccess();
   }catch(e){ setAuthStatus('Network error: '+e.message,'error'); }
   finally{ $('loginBtn').disabled=false; }
-});
-
-// "Use token" confirms the pasted token and closes the modal
-$('useTokenBtn').addEventListener('click', ()=>{
-  const t=$('token').value.trim();
-  if(!t){ setAuthStatus('Paste a token first.','error'); return; }
-  sessionToken=t;
-  authSuccess();
 });

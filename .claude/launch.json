@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "lotusmiles-dev",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["server.py", "8765"],
+      "port": 8765
+    }
+  ]
+}
