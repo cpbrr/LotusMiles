@@ -138,6 +138,11 @@ MILEAGE_ORIGIN_URL_TMPL = f"{API_BASE}/mileage-calculator/public/airport-pairs/{
 MILEAGE_DEST_URL_TMPL = f"{API_BASE}/mileage-calculator/public/airport-pairs/{{airline}}/{{origin}}/get-destination"
 RESERVED_ACCOUNTS_URL = f"{API_BASE}/mileage-calculator/public/customer/reservedAccounts"
 MILES_ESTIMATOR_URL_TMPL = f"{API_BASE}/mileage-calculator/public/customer/{{customerId}}/miles-estimator"
+# Redemption-cost estimate (miles needed per cabin for a route/date) — also
+# public, but keyed by a bare customerId in the path (no "customer/" segment,
+# unlike the accrual estimator above) and needs no firstName/lastName in the
+# body. Powers the Award Search "estimate before you sign in" preview.
+REWARD_ESTIMATE_URL_TMPL = f"{API_BASE}/mileage-calculator/public/{{customerId}}/ticketRedemption/estimate"
 
 
 # ---------- input validation ----------
@@ -164,6 +169,8 @@ TXN_ID_RE = re.compile(r"^\d{1,15}$")
 # Free-ish text fields forwarded to the miles estimator (names, fare-group
 # codes like "Q/N/R/T/E", dates in whatever shape the picker emits).
 ESTIMATE_TEXT_RE = re.compile(r"^[\w '\-\./:+]{1,80}$", re.UNICODE)
+# ISO date (the date pickers only ever emit YYYY-MM-DD).
+ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 MAX_BODY_BYTES = 64 * 1024
 MAX_LOGIN_FIELD_LEN = 256
@@ -1122,6 +1129,21 @@ def get_mileage_reserved_accounts(force=False):
     return items, None
 
 
+def _pick_reward_estimate_customer_id():
+    """A redemption-cost estimate needs *some* customerId in the URL, but
+    award miles pricing doesn't vary by frequent-flyer tier (unlike accrual),
+    so any reserved test account works. Prefer the baseline "Register" tier
+    as the most generic "anonymous visitor" stand-in; fall back to whichever
+    reserved account comes first if that label isn't present."""
+    accounts, _ = get_mileage_reserved_accounts()
+    if not accounts:
+        return None
+    for a in accounts:
+        if str(a.get("label", "")).strip().lower() == "register":
+            return a.get("customerId")
+    return accounts[0].get("customerId")
+
+
 def do_mileage_sync():
     """Pre-warm carriers, reserved accounts, the shared origins list, and
     per-carrier booking classes."""
@@ -1631,6 +1653,44 @@ class ApiHandler(BaseHTTPRequestHandler):
                 return
             url = MILES_ESTIMATOR_URL_TMPL.format(customerId=urllib.parse.quote(customer_id))
             status, body = upstream_post_public(url, payload)
+            self._send_json(status if status else 502, body)
+            return
+
+        # ---- award-search redemption cost estimate (public, no token) ----
+        # A lightweight "how many miles would this route cost" preview shown
+        # before Award Search requires signing in — same origin/destination/
+        # date fields the real search form already collects, plus whichever
+        # airline is selected as operatingAirline.
+        if path == "/api/rewards/estimate":
+            body = self._read_json_body()
+            if body is None:
+                return
+            if not isinstance(body, dict):
+                self._send_error_msg(400, "Body must be a JSON object")
+                return
+            origin = str(body.get("origin") or "").strip().upper()
+            destination = str(body.get("destination") or "").strip().upper()
+            operating_airline = str(body.get("operatingAirline") or "").strip().upper()
+            departure_date = str(body.get("departureDate") or "").strip()
+            if not AIRPORT_CODE_RE.match(origin) or not AIRPORT_CODE_RE.match(destination):
+                self._send_error_msg(400, "Missing or invalid origin/destination")
+                return
+            if not AIRLINE_CODE_RE.match(operating_airline):
+                self._send_error_msg(400, "Missing or invalid operatingAirline")
+                return
+            if not ISO_DATE_RE.match(departure_date):
+                self._send_error_msg(400, "Missing or invalid departureDate")
+                return
+            customer_id = _pick_reward_estimate_customer_id()
+            if not customer_id or not CUSTOMER_ID_RE.match(str(customer_id)):
+                self._send_error_msg(502, "No reserved test account available for the estimate call.")
+                return
+            estimate_payload = {
+                "origin": origin, "destination": destination,
+                "operatingAirline": operating_airline, "departureDate": departure_date,
+            }
+            url = REWARD_ESTIMATE_URL_TMPL.format(customerId=urllib.parse.quote(str(customer_id)))
+            status, body = upstream_post_public(url, estimate_payload)
             self._send_json(status if status else 502, body)
             return
 
