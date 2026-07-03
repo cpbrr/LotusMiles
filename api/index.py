@@ -280,7 +280,7 @@ API_SECURITY_HEADERS = {
 }
 
 STATIC_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
-              "img-src 'self' data:; font-src 'self'; connect-src 'self' https://vercel-insights.com https://*.vercel-insights.com; object-src 'none'; "
+              "img-src 'self' data:; font-src 'self'; connect-src 'self' https://vercel-insights.com https://*.vercel-insights.com https://vercel-speed-insights.com https://*.vercel-speed-insights.com; object-src 'none'; "
               "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
 
