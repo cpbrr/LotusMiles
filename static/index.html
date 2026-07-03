@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lotusmiles Hub</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <span class="logo">❀</span>
+      <span>Lotusmiles Hub<small>Vietnam Airlines</small></span>
+    </div>
+    <nav class="nav-tabs" id="topTabs">
+      <button data-tab="member" class="active" type="button">My Lotusmiles</button>
+      <button data-tab="rewards" type="button">Award Search</button>
+      <button data-tab="mileage" type="button">Miles Calculator</button>
+    </nav>
+    <div class="topbar-actions">
+      <button class="theme-btn" id="themeBtn" type="button" title="Toggle light / dark theme">◐</button>
+      <button class="conn-pill" id="connPill" type="button"><span class="dot" id="connDot"></span><span id="connText">Not signed in</span></button>
+      <button class="logout-pill" id="topLogoutBtn" type="button" style="display:none;">Sign out</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- ================================================================
+     MY LOTUSMILES (member)
+     ================================================================ -->
+<div id="tabMember">
+
+  <div class="member-signin" id="memberSignin">
+    <h2>Your Lotusmiles account, without the slow website.</h2>
+    <p>Sign in with your Vietnam Airlines account to see your tier progress, miles balance, expiring points and upcoming flights in one place. Credentials are only forwarded to Vietnam Airlines — never stored.</p>
+    <button class="btn primary" id="memberSigninBtn" type="button" style="padding:12px 28px;font-size:14px;">Sign in</button>
+  </div>
+
+  <div class="member-layout" id="memberLayout" style="display:none;">
+    <div class="member-main">
+      <div id="memberCard"></div>
+
+      <div class="mtabs" id="memberTabs">
+        <button data-mtab="overview" class="active" type="button">Membership</button>
+        <button data-mtab="profile" type="button">Profile &amp; Account</button>
+      </div>
+
+      <div id="memberOverview"></div>
+      <div id="memberProfile" style="display:none;"></div>
+      <div class="status" id="memberStatus"></div>
+    </div>
+
+    <aside class="flights-side">
+      <h3>🛫 Upcoming flights</h3>
+      <div id="memberFlights"></div>
+      <button class="side-refresh" id="memberRefreshBtn" type="button">↻ Refresh account data</button>
+    </aside>
+  </div>
+
+</div> <!-- /#tabMember -->
+
+<!-- ================================================================
+     AWARD SEARCH (rewards)
+     ================================================================ -->
+<div id="tabRewards" style="display:none;">
+
+  <div class="hero">
+    <h1>Find the best seats for your miles.</h1>
+    <p>Search SkyTeam award availability across the Vietnam Airlines redemption engine.</p>
+  </div>
+
+  <div class="search-card">
+    <div class="seg" id="modeSeg">
+      <button data-mode="airline" class="active">By airline</button>
+      <button data-mode="airport">By airport</button>
+    </div>
+
+    <div class="fields">
+      <div class="fld airline-fld" id="airlineField">
+        <label>Airline</label>
+        <select id="airline" data-searchable data-ss-title="Airline"><option value="">Loading…</option></select>
+      </div>
+      <div class="fld">
+        <label>From</label>
+        <select id="origin" disabled data-searchable data-ss-title="Origin"><option value="">Select airline first</option></select>
+      </div>
+      <button class="swap" id="swapBtn" title="Swap">⇄</button>
+      <div class="fld">
+        <label>To</label>
+        <select id="destination" disabled data-searchable data-ss-title="Destination"><option value="">Select airline first</option></select>
+      </div>
+      <div class="fld" style="flex:.85;">
+        <label>Departure</label>
+        <div class="dpk" id="departureDatePicker">
+          <button type="button" class="dpk-step" data-dpk-step="-1" title="Previous day" aria-label="Previous day">‹</button>
+          <button type="button" class="dpk-toggle" id="departureDateToggle">
+            <span class="dpk-toggle-text" id="departureDateText">Select date</span>
+            <span class="dpk-toggle-icon" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="dpk-step" data-dpk-step="1" title="Next day" aria-label="Next day">›</button>
+          <input type="hidden" id="departureDate">
+          <div class="dpk-panel" id="departureDatePanel">
+            <div class="dpk-panel-head">
+              <button type="button" class="dpk-nav" data-dpk-nav="-1" aria-label="Previous month">‹</button>
+              <div class="dpk-panel-title" id="departureDateTitle">—</div>
+              <button type="button" class="dpk-nav" data-dpk-nav="1" aria-label="Next month">›</button>
+            </div>
+            <div class="dpk-dow"><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span></div>
+            <div class="dpk-days" id="departureDateDays"></div>
+            <button type="button" class="dpk-today" id="departureDateToday">Today</button>
+          </div>
+        </div>
+      </div>
+      <button class="go" id="searchBtn">Search&nbsp; 🔍</button>
+      <button class="go cancel-btn" id="cancelSearchBtn" type="button" style="display:none;">Cancel&nbsp; ✕</button>
+    </div>
+
+    <div class="airport-options" id="airportOptions" style="display:none;">
+      <div class="opt-field">
+        <label>Max stops</label>
+        <select id="maxStops"><option value="0">Direct only</option></select>
+      </div>
+      <button class="filter-btn" id="airlineFilterBtn" type="button">
+        Airlines <span class="badge-n" id="airlineFilterCount" style="display:none;"></span> <span class="caret">▾</span>
+      </button>
+      <button class="filter-btn" id="priorityBtn" type="button">
+        Carrier priority <span class="caret">▾</span>
+      </button>
+      <div class="opt-field" id="minLayoverField" style="display:none;">
+        <label>Min layover</label>
+        <select id="minLayover">
+          <option value="30">30 minutes</option>
+          <option value="45">45 minutes</option>
+          <option value="60">1 hour</option>
+          <option value="90">1h 30m</option>
+          <option value="120" selected>2 hours</option>
+          <option value="150">2h 30m</option>
+          <option value="180">3 hours</option>
+        </select>
+      </div>
+      <div class="opt-field" id="maxLayoverField" style="display:none;">
+        <label>Max layover</label>
+        <select id="maxLayover">
+          <option value="120">2 hours</option>
+          <option value="180">3 hours</option>
+          <option value="240">4 hours</option>
+          <option value="300" selected>5 hours</option>
+          <option value="360">6 hours</option>
+          <option value="480">8 hours</option>
+          <option value="720">12 hours</option>
+          <option value="1440">24 hours (no limit)</option>
+        </select>
+      </div>
+      <label class="opt-checkbox">
+        <input type="checkbox" id="showAllRoutes" checked>
+        Show all routes
+      </label>
+      <label class="opt-checkbox">
+        <input type="checkbox" id="efficientOnly">
+        Most efficient only
+      </label>
+    </div>
+    <div class="hint" id="modeHint">Pick the airline first, then its origin and destination airports.</div>
+    <div class="route-info" id="routeAirlinesInfo"></div>
+    <div class="status" id="status"></div>
+    <div class="sync-progress" id="airportSearchProgress" style="display:none;">
+      <div class="sync-progress-bar"><div class="sync-progress-fill" id="airportSearchProgressFill"></div></div>
+      <div class="sync-progress-label"><span id="airportSearchProgressLabel">Starting…</span><span class="pct" id="airportSearchProgressPct">0%</span></div>
+    </div>
+  </div>
+
+  <div id="results"></div>
+
+  <details class="debug">
+    <summary>Developer tools · route cache &amp; raw request/response</summary>
+    <div class="debug-body">
+      <div class="cache-tools">
+        <div class="debug-actions">
+          <div class="debug-action">
+            <button class="btn" id="syncRoutesBtn" type="button">Sync route data (all airlines)</button>
+            <p class="debug-desc">Calls the live Vietnam Airlines routes API once per SkyTeam airline (needs a bearer token) and saves the result to <code>data/routes_cache.json</code>, so searches read from disk instead of hitting the live API every time. Takes ~20–30s.</p>
+          </div>
+          <div class="debug-action">
+            <button class="btn" id="resetCacheBtn" type="button">Reset cache</button>
+            <p class="debug-desc">Deletes <code>data/routes_cache.json</code>. Use this if cached routes look stale, wrong, or corrupted — the next sync rebuilds the file from scratch.</p>
+          </div>
+        </div>
+        <div class="sync-progress" id="syncProgress" style="display:none;">
+          <div class="sync-progress-bar"><div class="sync-progress-fill" id="syncProgressFill"></div></div>
+          <div class="sync-progress-label"><span id="syncProgressLabel">Starting…</span><span class="pct" id="syncProgressPct">0%</span></div>
+        </div>
+        <div id="cacheStatus" class="muted mt6">Loading cache status…</div>
+        <div id="cacheWarnings" class="status error"></div>
+      </div>
+      <div class="muted" style="margin:8px 0 4px;">Request payload</div>
+      <pre id="debugReq">—</pre>
+      <div class="muted" style="margin:8px 0 4px;">Raw response</div>
+      <pre id="debugRes">—</pre>
+    </div>
+  </details>
+
+</div> <!-- /#tabRewards -->
+
+<!-- ================================================================
+     MILES CALCULATOR (mileage)
+     ================================================================ -->
+<div id="tabMileage" style="display:none;">
+
+  <div class="hero">
+    <h1>Estimate reward &amp; qualifying miles.</h1>
+    <p>Calculate mileage accrual across SkyTeam partner and alliance airlines — no login required.</p>
+  </div>
+
+  <div class="search-card">
+    <div class="mileage-title">Trip details</div>
+    <div class="mileage-grid">
+      <div class="fld">
+        <label>Carrier *</label>
+        <select id="mCarrier" data-searchable data-ss-title="Carrier"><option value="">Loading…</option></select>
+      </div>
+      <div class="fld">
+        <label>Fare group *</label>
+        <select id="mBookingClass" disabled data-searchable data-ss-title="Fare group"><option value="">Select fare group</option></select>
+      </div>
+      <div class="fld">
+        <label>Departure date *</label>
+        <div class="dpk" id="mDatePicker">
+          <button type="button" class="dpk-step" data-dpk-step="-1" title="Previous day" aria-label="Previous day">‹</button>
+          <button type="button" class="dpk-toggle" id="mDateToggle">
+            <span class="dpk-toggle-text" id="mDateText">Select date</span>
+            <span class="dpk-toggle-icon" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="dpk-step" data-dpk-step="1" title="Next day" aria-label="Next day">›</button>
+          <input type="hidden" id="mDate">
+          <div class="dpk-panel" id="mDatePanel">
+            <div class="dpk-panel-head">
+              <button type="button" class="dpk-nav" data-dpk-nav="-1" aria-label="Previous month">‹</button>
+              <div class="dpk-panel-title" id="mDateTitle">—</div>
+              <button type="button" class="dpk-nav" data-dpk-nav="1" aria-label="Next month">›</button>
+            </div>
+            <div class="dpk-dow"><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span></div>
+            <div class="dpk-days" id="mDateDays"></div>
+            <button type="button" class="dpk-today" id="mDateToday">Today</button>
+          </div>
+        </div>
+      </div>
+      <div class="fld">
+        <label>From *</label>
+        <select id="mOrigin" disabled data-searchable data-ss-title="Origin"><option value="">Select origin</option></select>
+      </div>
+      <div class="fld">
+        <label>To *</label>
+        <select id="mDestination" disabled data-searchable data-ss-title="Destination"><option value="">Select destination</option></select>
+      </div>
+      <div class="fld">
+        <label>Membership tier *</label>
+        <select id="mTier" disabled data-searchable data-ss-title="Membership tier"><option value="">Select tier</option></select>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;padding:10px 4px 2px;">
+      <button class="calc-btn" id="mCalcBtn" type="button">
+        <span class="calc-btn-label" id="mCalcBtnLabel">Calculate miles</span>
+      </button>
+    </div>
+    <div class="status" id="mStatus"></div>
+  </div>
+
+  <div id="mResults"></div>
+
+  <details class="debug">
+    <summary>Developer tools · mileage cache &amp; raw request/response</summary>
+    <div class="debug-body">
+      <div class="cache-tools">
+        <div class="debug-actions">
+          <div class="debug-action">
+            <button class="btn" id="mSyncBtn" type="button">Sync mileage data (carriers, booking classes, origins, reserved accounts)</button>
+            <p class="debug-desc">Pre-fetches every carrier, the shared origin airport list, reserved test accounts, and each carrier's booking-class groups from the public mileage-calculator API, caching them in <code>data/mileage_cache.json</code>. Destinations are never cached — they vary too much per origin, so they're always fetched fresh when you pick one.</p>
+          </div>
+          <div class="debug-action">
+            <button class="btn" id="mResetBtn" type="button">Reset cache</button>
+            <p class="debug-desc">Deletes <code>data/mileage_cache.json</code>. Use this if carriers, booking classes, or tier labels look stale — the next sync (or normal use of the form) rebuilds it.</p>
+          </div>
+        </div>
+        <div class="sync-progress" id="mSyncProgress" style="display:none;">
+          <div class="sync-progress-bar"><div class="sync-progress-fill" id="mSyncProgressFill"></div></div>
+          <div class="sync-progress-label"><span id="mSyncProgressLabel">Starting…</span><span class="pct" id="mSyncProgressPct">0%</span></div>
+        </div>
+        <div id="mCacheStatus" class="muted mt6">Loading cache status…</div>
+        <div id="mCacheWarnings" class="status error"></div>
+      </div>
+      <div class="muted" style="margin:8px 0 4px;">Request payload</div>
+      <pre id="mDebugReq">—</pre>
+      <div class="muted" style="margin:8px 0 4px;">Raw response</div>
+      <pre id="mDebugRes">—</pre>
+    </div>
+  </details>
+
+</div> <!-- /#tabMileage -->
+
+</div> <!-- /.wrap -->
+
+<!-- ================================================================
+     AUTH MODAL (shared)
+     ================================================================ -->
+<div class="modal-overlay" id="authModal">
+  <div class="modal">
+    <button class="modal-close" id="modalClose" type="button">×</button>
+    <h2 id="authTitle">Sign in</h2>
+    <p id="authSubtitle">Sign in to your Vietnam Airlines account.</p>
+
+    <div class="auth-tabs" id="authTabs">
+      <button class="chip sel" data-method="email" type="button">Email</button>
+      <button class="chip" data-method="phone" type="button">Phone number</button>
+      <button class="chip" data-method="bsv" type="button">Frequent flyer</button>
+      <button class="chip" data-method="token" type="button">Token</button>
+    </div>
+
+    <!-- credential login (email / phone / frequent flyer) -->
+    <div id="loginForms">
+      <div class="ifield" id="emailField">
+        <label>Email</label>
+        <input id="loginEmail" type="email" autocomplete="email" placeholder="you@example.com">
+      </div>
+
+      <div class="row" id="phoneField" style="display:none;">
+        <div class="ifield" style="flex:0 0 150px;min-width:130px;">
+          <label>Country code</label>
+          <select id="phoneCode"></select>
+        </div>
+        <div class="ifield" style="flex:1;">
+          <label>Phone number</label>
+          <input id="loginPhone" type="tel" autocomplete="tel" placeholder="912345678">
+        </div>
+      </div>
+
+      <div class="ifield" id="bsvField" style="display:none;">
+        <label>Lotusmiles membership number</label>
+        <input id="loginCard" type="text" placeholder="9000000000">
+      </div>
+
+      <div class="ifield" style="margin-top:12px;">
+        <label>Password</label>
+        <input id="loginPass" type="password" autocomplete="current-password" placeholder="Password">
+      </div>
+      <button class="btn primary mt6" id="loginBtn" type="button" style="width:100%;">Sign in</button>
+      <div class="muted mt6">Sent to the local proxy for this one request — never saved to disk.</div>
+    </div>
+
+    <!-- bearer token -->
+    <div id="tokenForm" style="display:none;">
+      <div class="ifield">
+        <label>Bearer token</label>
+        <div class="token-row">
+          <input id="token" type="password" placeholder="Paste your current bearer token">
+          <button class="btn" id="toggleToken" type="button">Show</button>
+        </div>
+      </div>
+      <button class="btn primary mt6" id="useTokenBtn" type="button" style="width:100%;">Use token</button>
+      <div class="muted mt6">Lives only in this browser tab. Re-paste if it expires or you reload.</div>
+    </div>
+
+    <div id="authStatus" class="status"></div>
+
+    <div id="logoutRow" style="display:none;margin-top:16px;border-top:1px solid var(--border);padding-top:16px;">
+      <div class="muted" style="margin-bottom:8px;">You're currently signed in on this tab.</div>
+      <button class="btn" id="logoutBtn" type="button" style="width:100%;">Sign out</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/utils.js"></script>
+<script src="/js/components.js"></script>
+<script src="/js/auth.js"></script>
+<script src="/js/rewards.js"></script>
+<script src="/js/mileage.js"></script>
+<script src="/js/member.js"></script>
+<script src="/js/main.js"></script>
+</body>
+</html>
