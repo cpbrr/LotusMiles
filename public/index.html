@@ -6,13 +6,15 @@
 <title>Lotusmiles Hub</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/css/app.css">
-<script>
-  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
-</script>
+<!-- Vercel Web Analytics + Speed Insights. The external scripts are served
+     same-origin under /_vercel/ and self-initialize automatic page-view and
+     Web Vitals collection, so we intentionally OMIT the inline window.va /
+     window.si bootstrap stubs Vercel's snippet ships. Those stubs only buffer
+     custom events (this app sends none) and would force script-src
+     'unsafe-inline' — a real XSS-surface downgrade on a page that handles
+     credentials. Keeping script-src 'self' is worth more than custom-event
+     buffering we never use. On localhost these paths 404 and no-op. -->
 <script defer src="/_vercel/insights/script.js"></script>
-<script>
-  window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };
-</script>
 <script defer src="/_vercel/speed-insights/script.js"></script>
 </head>
 <body>
