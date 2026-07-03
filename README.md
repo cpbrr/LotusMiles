@@ -70,9 +70,29 @@ no build command). Everything is zero-config:
   *Settings → Deployment Protection → Vercel Authentication* so only you can
   open it. Anyone who can reach the URL can proxy traffic to Vietnam
   Airlines through your deployment.
-- **Rate limiting:** the app rate-limits `/api/login` in-process (5/min/IP),
-  but that's per warm instance. For a hard guarantee, add a Vercel WAF
-  rate-limit rule on `/api/login`.
+- **Rate limiting:** `/api/login` is rate-limited to 5 attempts/min/IP. With
+  no configuration this uses a per-warm-instance counter (a speed bump). For
+  a *global* limit that holds across every serverless instance, add a free
+  Upstash Redis and set its env vars — see below. (WAF rate-limit rules are
+  an alternative but require a Pro plan.)
+
+### Global rate limiting with Upstash Redis (optional, free tier)
+
+The login limiter automatically upgrades from per-instance to global when
+Upstash Redis REST credentials are present in the environment:
+
+1. Vercel dashboard → your project → **Storage → Marketplace → Upstash
+   (Redis)** → create a free database and connect it to the project. This
+   injects `KV_REST_API_URL` / `KV_REST_API_TOKEN` (or
+   `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` — either is
+   accepted) as encrypted env vars.
+2. Redeploy. That's it — no code change. The limiter now counts attempts in
+   Redis (`ratelimit:login:<ip>`), so the 5/min cap is enforced across all
+   instances.
+
+If Redis is unconfigured, unreachable, or slow (2s timeout), the limiter
+silently falls back to the per-instance counter — a datastore outage can
+never lock you out or fail open to unlimited attempts.
 
 ## Security posture
 
@@ -88,6 +108,8 @@ list. Highlights:
   whitelists — arbitrary fields are never forwarded.
 - Tokens/passwords are never logged (access logs drop query strings too) and
   in-memory response caches key on SHA-256 digests, never raw credentials.
+- Login is rate-limited (global via Upstash Redis when configured, per-
+  instance otherwise), failing safe if the datastore is unavailable.
 - All API responses are `Cache-Control: no-store`; the whole site ships
   HSTS, a strict CSP, `nosniff`, `frame-ancestors 'none'`, and a
   no-referrer policy (`vercel.json`, mirrored by the local dev server).
