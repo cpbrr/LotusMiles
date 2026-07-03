@@ -1,0 +1,9 @@
+# Local-dev and repo-only files — never uploaded to Vercel.
+server.py
+tests/
+__pycache__/
+*.pyc
+.agents/
+AGENTS.md
+README.md
+LICENSE
