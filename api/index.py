@@ -80,12 +80,26 @@ def _build_ssl_context():
     """Verified TLS context for all upstream calls. certifi is preferred when
     installed (fixes Windows installs with a broken/missing system CA store);
     otherwise the platform default trust store is used. Verification is never
-    disabled."""
+    disabled.
+
+    The Vietnam Airlines server sends an incomplete certificate chain (the
+    leaf twice, never its intermediate), which fails verification in any
+    client that doesn't do AIA fetching — so the missing intermediate is
+    bundled in data/ca_intermediates.pem (see that file's header for its
+    provenance) and loaded here in addition to the root store."""
     try:
         import certifi
-        return ssl.create_default_context(cafile=certifi.where())
+        ctx = ssl.create_default_context(cafile=certifi.where())
     except ImportError:
-        return ssl.create_default_context()
+        ctx = ssl.create_default_context()
+    intermediates = os.path.join(BUNDLED_DATA_DIR, "ca_intermediates.pem")
+    try:
+        ctx.load_verify_locations(cafile=intermediates)
+    except (FileNotFoundError, ssl.SSLError, OSError):
+        # Missing/unreadable intermediates file just means verification falls
+        # back to the root store alone — never a reason to weaken anything.
+        pass
+    return ctx
 
 
 SSL_CONTEXT = _build_ssl_context()

@@ -30,6 +30,15 @@ class TestTLS(unittest.TestCase):
         self.assertEqual(api.SSL_CONTEXT.verify_mode, ssl.CERT_REQUIRED)
         self.assertTrue(api.SSL_CONTEXT.check_hostname)
 
+    def test_globalsign_intermediate_is_loaded(self):
+        # The VNA server sends an incomplete chain; verification only works
+        # because data/ca_intermediates.pem supplies the missing intermediate.
+        subjects = [dict(x[0] for x in c.get("subject", ()))
+                    for c in api.SSL_CONTEXT.get_ca_certs()]
+        self.assertTrue(any(s.get("commonName") == "GlobalSign RSA OV SSL CA 2018"
+                            for s in subjects),
+                        "GlobalSign RSA OV SSL CA 2018 intermediate not loaded")
+
 
 class TestTokenValidation(unittest.TestCase):
     def test_accepts_jwt_shaped_tokens(self):
