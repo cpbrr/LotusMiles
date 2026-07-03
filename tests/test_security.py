@@ -1,0 +1,195 @@
+"""Security regression tests for the API core (api/index.py).
+
+Run:  python -m unittest discover tests
+"""
+
+import importlib.util
+import os
+import ssl
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _load_api():
+    spec = importlib.util.spec_from_file_location(
+        "lotusmiles_api_under_test", os.path.join(ROOT, "api", "index.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+api = _load_api()
+
+
+class TestTLS(unittest.TestCase):
+    def test_certificate_verification_is_on(self):
+        # The old local-tool version disabled verification; that must never
+        # come back — credentials ride on these connections.
+        self.assertEqual(api.SSL_CONTEXT.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(api.SSL_CONTEXT.check_hostname)
+
+
+class TestTokenValidation(unittest.TestCase):
+    def test_accepts_jwt_shaped_tokens(self):
+        self.assertTrue(api.valid_token("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc-_123"))
+
+    def test_rejects_empty_and_short(self):
+        self.assertFalse(api.valid_token(""))
+        self.assertFalse(api.valid_token("short"))
+
+    def test_rejects_header_injection_characters(self):
+        self.assertFalse(api.valid_token("abcdefghijklmnopqrst\r\nX-Evil: 1"))
+        self.assertFalse(api.valid_token("abcdefghij klmnopqrst"))
+
+    def test_rejects_oversized_tokens(self):
+        self.assertFalse(api.valid_token("a" * 5000))
+
+
+class TestLoginSanitizer(unittest.TestCase):
+    def _valid(self):
+        return {"username": "user@example.com", "password": "hunter22", "phoneCode": "", "type": "email"}
+
+    def test_valid_login_passes(self):
+        creds, err = api.sanitize_login_payload(self._valid())
+        self.assertIsNone(err)
+        self.assertEqual(set(creds), {"username", "password", "phoneCode", "type"})
+
+    def test_extra_fields_are_stripped(self):
+        body = self._valid()
+        body["isAdmin"] = True
+        body["redirectUrl"] = "https://evil.example"
+        creds, err = api.sanitize_login_payload(body)
+        self.assertIsNone(err)
+        self.assertNotIn("isAdmin", creds)
+        self.assertNotIn("redirectUrl", creds)
+
+    def test_rejects_bad_type_and_phone_code(self):
+        body = self._valid()
+        body["type"] = "sso"
+        self.assertIsNone(api.sanitize_login_payload(body)[0])
+        body = self._valid()
+        body["phoneCode"] = "84; DROP"
+        self.assertIsNone(api.sanitize_login_payload(body)[0])
+
+    def test_rejects_oversized_fields(self):
+        body = self._valid()
+        body["password"] = "x" * 10000
+        self.assertIsNone(api.sanitize_login_payload(body)[0])
+
+    def test_rejects_non_object_bodies(self):
+        self.assertIsNone(api.sanitize_login_payload(["not", "a", "dict"])[0])
+        self.assertIsNone(api.sanitize_login_payload("string")[0])
+
+
+class TestEstimateSanitizer(unittest.TestCase):
+    def _valid(self):
+        return {
+            "customerId": "12345", "firstName": "MILE CAL G", "lastName": "TEST",
+            "marketingAirline": "VN", "bookingClassGroup": "Q/N/R/T/E",
+            "origin": "SGN", "destination": "HAN", "departureDate": "2026-08-01",
+        }
+
+    def test_valid_payload_passes(self):
+        cid, payload, err = api.sanitize_estimate_payload(self._valid())
+        self.assertIsNone(err)
+        self.assertEqual(cid, "12345")
+        self.assertEqual(payload["origin"], "SGN")
+
+    def test_customer_id_path_injection_rejected(self):
+        body = self._valid()
+        body["customerId"] = "123/../../admin"
+        self.assertIsNone(api.sanitize_estimate_payload(body)[1])
+
+    def test_airport_code_injection_rejected(self):
+        body = self._valid()
+        body["origin"] = "SGN?x=1"
+        self.assertIsNone(api.sanitize_estimate_payload(body)[1])
+
+    def test_unknown_fields_are_dropped(self):
+        body = self._valid()
+        body["debug"] = True
+        cid, payload, err = api.sanitize_estimate_payload(body)
+        self.assertIsNone(err)
+        self.assertNotIn("debug", payload)
+
+    def test_optional_vn_fare_fields_forwarded(self):
+        body = self._valid()
+        body["bookingClassGroupCode"] = "ECONOMY_QNRTE"
+        cid, payload, err = api.sanitize_estimate_payload(body)
+        self.assertIsNone(err)
+        self.assertEqual(payload["bookingClassGroupCode"], "ECONOMY_QNRTE")
+
+
+class TestUrlParameterPatterns(unittest.TestCase):
+    def test_pnr_pattern(self):
+        self.assertTrue(api.PNR_RE.match("ABC123"))
+        self.assertFalse(api.PNR_RE.match("ABC 123"))
+        self.assertFalse(api.PNR_RE.match("../etc"))
+        self.assertFalse(api.PNR_RE.match("ABCD12345"))
+
+    def test_last_name_pattern(self):
+        self.assertTrue(api.LAST_NAME_RE.match("NGUYEN"))
+        self.assertTrue(api.LAST_NAME_RE.match("O'BRIEN-SMITH"))
+        self.assertFalse(api.LAST_NAME_RE.match("A&B=C"))
+        self.assertFalse(api.LAST_NAME_RE.match("X" * 100))
+
+    def test_airline_and_airport_patterns(self):
+        self.assertTrue(api.AIRLINE_CODE_RE.match("VN"))
+        self.assertTrue(api.AIRPORT_CODE_RE.match("SGN"))
+        self.assertFalse(api.AIRLINE_CODE_RE.match("VN/../x"))
+        self.assertFalse(api.AIRPORT_CODE_RE.match("SGN%2F"))
+
+
+class TestCacheKeys(unittest.TestCase):
+    def test_member_cache_key_never_contains_raw_token(self):
+        token = "eyJhbGciOiJIUzI1NiJ9.super-secret-token-value.signature"
+        key = api._member_cache_key(token, "summary")
+        self.assertNotIn(token, key)
+        self.assertNotIn("super-secret", key)
+
+    def test_different_tokens_get_different_keys(self):
+        # JWTs share a common prefix; a prefix-based key would collide and
+        # leak one member's cached data to another.
+        common = "eyJhbGciOiJIUzI1NiJ9."
+        k1 = api._member_cache_key(common + "userA", "summary")
+        k2 = api._member_cache_key(common + "userB", "summary")
+        self.assertNotEqual(k1, k2)
+
+    def test_booking_cache_key_never_contains_name(self):
+        key = api._booking_cache_key("pnr", "ABC123", "NGUYEN", "en")
+        self.assertNotIn("NGUYEN", key)
+
+
+class TestLoginRateLimit(unittest.TestCase):
+    def test_blocks_after_limit_within_window(self):
+        ip = "test-ip-1"
+        now = 1000.0
+        for _ in range(api.LOGIN_RATE_LIMIT):
+            self.assertFalse(api.login_rate_limited(ip, now=now))
+        self.assertTrue(api.login_rate_limited(ip, now=now))
+
+    def test_window_expires(self):
+        ip = "test-ip-2"
+        for _ in range(api.LOGIN_RATE_LIMIT):
+            api.login_rate_limited(ip, now=2000.0)
+        self.assertFalse(api.login_rate_limited(ip, now=2000.0 + api.LOGIN_RATE_WINDOW_SECONDS + 1))
+
+    def test_ips_are_independent(self):
+        for _ in range(api.LOGIN_RATE_LIMIT + 1):
+            api.login_rate_limited("test-ip-3", now=3000.0)
+        self.assertFalse(api.login_rate_limited("test-ip-4", now=3000.0))
+
+
+class TestSecurityHeaders(unittest.TestCase):
+    def test_api_responses_are_never_cacheable(self):
+        self.assertEqual(api.API_SECURITY_HEADERS.get("Cache-Control"), "no-store")
+
+    def test_core_hardening_headers_present(self):
+        for header in ("X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy"):
+            self.assertIn(header, api.API_SECURITY_HEADERS)
+
+
+if __name__ == "__main__":
+    unittest.main()
