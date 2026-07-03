@@ -1,0 +1,60 @@
+# One-click data refresh. Run it from any browser (desktop or mobile)
+# whenever you want fresh data:
+#
+#   GitHub repo → Actions → "Sync VNA data" → Run workflow
+#
+# It logs in to Vietnam Airlines with the credentials stored in the repo
+# secrets, re-syncs data/routes_cache.json + data/mileage_cache.json, commits
+# the result to main, and Vercel then auto-deploys that commit — so the
+# refreshed data becomes the new read-only baseline bundled with the site.
+#
+# Required repo secrets (Settings → Secrets and variables → Actions):
+#   VNA_USERNAME     your email / phone / membership number
+#   VNA_PASSWORD     your Vietnam Airlines password
+# Optional:
+#   VNA_LOGIN_TYPE   email | phone | bsv (defaults to email)
+
+name: Sync VNA data
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: sync-vna-data
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run data sync
+        env:
+          VNA_USERNAME: ${{ secrets.VNA_USERNAME }}
+          VNA_PASSWORD: ${{ secrets.VNA_PASSWORD }}
+          VNA_LOGIN_TYPE: ${{ secrets.VNA_LOGIN_TYPE }}
+        run: python scripts/sync_data.py
+
+      - name: Commit refreshed data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/routes_cache.json data/mileage_cache.json
+          if git diff --cached --quiet; then
+            echo "Data unchanged — nothing to commit."
+          else
+            git commit -m "Refresh VNA route & mileage data (scheduled sync)"
+            git push origin main
+          fi

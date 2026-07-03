@@ -26,8 +26,9 @@ public/
   js/                utils, components, auth, rewards, mileage, member, main
 data/
   skyteam_members.json   curated list of SkyTeam partner airlines
-  routes_cache.json      pre-synced route network (regenerate via "Sync route data")
-  mileage_cache.json     pre-synced mileage data (regenerate via "Sync mileage data")
+  routes_cache.json      pre-synced route network (regenerate via scripts/sync_data.py)
+  mileage_cache.json     pre-synced mileage data (regenerate via scripts/sync_data.py)
+scripts/sync_data.py     refreshes both data caches (used by the GitHub Action)
 tests/test_security.py   security regression tests (python -m unittest discover tests)
 ```
 
@@ -57,12 +58,26 @@ no build command). Everything is zero-config:
 - `public/` is served from Vercel's CDN.
 - Every `/api/*` request is rewritten to the `api/index.py` function
   (`vercel.json`), with a 60s `maxDuration` so the on-demand data syncs fit.
-- `data/` is bundled into the function read-only; a re-sync from the UI
-  writes an ephemeral overlay under `/tmp` for that function instance, so
-  the committed cache files are the durable baseline. To refresh them
-  durably, run a sync locally and commit the updated `data/*.json`.
-- Sync progress bars are best-effort on Vercel (a poll can land on a
-  different instance than the one syncing); they are exact locally.
+- `data/` is bundled into the function read-only; the committed cache files
+  are the durable baseline. Refresh them with the sync workflow below (or by
+  running `python scripts/sync_data.py` locally) and commit the result.
+
+### Refreshing route & mileage data (every other week)
+
+The in-page sync buttons are gone — data refreshes now go through
+`scripts/sync_data.py`, which reruns the same sync code and writes the
+updated `data/*.json`:
+
+- **One click from the browser:** GitHub repo → *Actions* → **Sync VNA
+  data** → *Run workflow*. It signs in with the `VNA_USERNAME` /
+  `VNA_PASSWORD` repo secrets (add them under *Settings → Secrets and
+  variables → Actions*; optional `VNA_LOGIN_TYPE` = `email` | `phone` |
+  `bsv`), refreshes both caches, commits to `main`, and Vercel auto-deploys
+  that commit. This is the closest thing to a "sync button in the Vercel
+  dashboard" — Vercel functions can't write durable files, so the refresh
+  has to land as a commit, and every commit to `main` redeploys anyway.
+- **Locally:** `VNA_USERNAME=… VNA_PASSWORD=… python scripts/sync_data.py`,
+  then commit `data/*.json` and push.
 
 ### Recommended Vercel dashboard settings
 
@@ -75,8 +90,9 @@ no build command). Everything is zero-config:
   a *global* limit that holds across every serverless instance, add a free
   Upstash Redis and set its env vars — see below. (WAF rate-limit rules are
   an alternative but require a Pro plan.)
-- **Developer tools (`ADMIN_MEMBER_ID` env var):** the sync / reset-cache
-  developer tools are owner-only in production. Set `ADMIN_MEMBER_ID` to
+- **Developer tools (`ADMIN_MEMBER_ID` env var):** the developer-tools panel
+  (raw request/response) and the sync / reset-cache API endpoints are
+  owner-only in production. Set `ADMIN_MEMBER_ID` to
   your Lotusmiles membership number (digits; spaces are ignored) in
   *Settings → Environment Variables*. The dev endpoints then only accept a
   bearer token whose Vietnam Airlines account-summary membership number
@@ -138,6 +154,11 @@ python -m unittest discover tests
   expiring miles, travel snapshot, full profile & account details, and
   upcoming flights as expandable cards (click one to load seats, tickets,
   terminals and baggage allowance for that booking).
+- **Miles Activity** — combined earn/burn transaction history (latest 50 of
+  each, shown 5 at a time with "Show more"), filterable into Flights /
+  Promotions / Spent; expanding a flight row lazily fetches its qualifying
+  miles, segments, itinerary and ticket number from the per-transaction
+  detail API.
 - **Award Search** — by-airline or by-airport (multi-carrier, multi-stop)
   SkyTeam award availability, with a Google-Flights-style airlines filter
   (select-all switch + per-airline "Only"), a persistent carrier-priority
@@ -150,8 +171,7 @@ python -m unittest discover tests
 
 1. Sign in (top-right pill) with your Vietnam Airlines account (email, phone
    number, or membership number + password).
-2. The repo ships with pre-synced route and mileage caches. To refresh them,
-   sign in as the configured admin (see `ADMIN_MEMBER_ID` above) and open
-   *Award Search → Developer tools → Sync route data* (and the mileage
-   calculator's sync button); on Vercel the refresh is ephemeral — commit
-   locally-synced `data/*.json` to make it durable.
+2. The repo ships with pre-synced route and mileage caches. Refresh them
+   every other week via the **Sync VNA data** GitHub Action (or
+   `python scripts/sync_data.py` locally) — see "Refreshing route & mileage
+   data" above.

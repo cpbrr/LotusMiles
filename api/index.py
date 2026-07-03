@@ -120,6 +120,11 @@ LOGIN_URL = f"{API_BASE}/customer/login"
 ACCOUNT_SUMMARY_URL = f"{API_BASE}/customer/get-account-summary?qualifyingOption=true"
 PROFILE_URL = f"{API_BASE}/customer/profile"
 UPCOMING_FLIGHTS_URL = f"{API_BASE}/reservation/upcoming-flights"
+# Miles activity: E = Earn Points (flights + promotions), B = Burn Points
+# (redemptions). The list endpoint omits qualifying miles; the per-id detail
+# endpoint fills those in for flight transactions.
+HISTORY_LIST_URL = f"{API_BASE}/history/activity/customer"
+HISTORY_DETAIL_URL_TMPL = f"{API_BASE}/history/activity/{{txn_id}}"
 
 # ---- booking (PNR) endpoints — public, but need booking code + last name ----
 PNR_URL_TMPL = f"{API_BASE}/public/reservation/pnr/{{pnr}}?lastName={{last}}"
@@ -153,6 +158,9 @@ LAST_NAME_RE = re.compile(r"^[A-Z][A-Z '\-\.]{0,59}$")
 # megabytes into an auth header.
 TOKEN_RE = re.compile(r"^[A-Za-z0-9\-\._~\+/=]{20,4096}$")
 CUSTOMER_ID_RE = re.compile(r"^[A-Za-z0-9\-]{1,64}$")
+# Miles-activity transaction groups (E = earn, B = burn) and numeric ids.
+TXN_GROUP_RE = re.compile(r"^[EB]$")
+TXN_ID_RE = re.compile(r"^\d{1,15}$")
 # Free-ish text fields forwarded to the miles estimator (names, fare-group
 # codes like "Q/N/R/T/E", dates in whatever shape the picker emits).
 ESTIMATE_TEXT_RE = re.compile(r"^[\w '\-\./:+]{1,80}$", re.UNICODE)
@@ -610,6 +618,9 @@ def _now_iso():
 
 MEMBER_CACHE_TTL_SECONDS = 300
 BOOKING_CACHE_TTL_SECONDS = 600
+# A booked transaction never changes once written, so its detail can be
+# cached much longer than the rolling activity list.
+TXN_DETAIL_CACHE_TTL_SECONDS = 3600
 RESPONSE_CACHE_MAX_ENTRIES = 512
 _RESPONSE_CACHE = {}
 _RESPONSE_CACHE_LOCK = threading.Lock()
@@ -1376,6 +1387,48 @@ class ApiHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/member/upcoming-flights":
             self._handle_member_get("upcoming", UPCOMING_FLIGHTS_URL, query)
+            return
+
+        # ---- miles activity (transaction history) ----
+        # Detail first: /api/member/transactions/{id}
+        m = re.match(r"^/api/member/transactions/(\d{1,15})$", path)
+        if m:
+            txn_id = m.group(1)
+            if not TXN_ID_RE.match(txn_id):
+                self._send_error_msg(400, "Invalid transaction id")
+                return
+            token = self._require_token()
+            if not token:
+                return
+            refresh = (query.get("refresh") or [""])[0] in ("1", "true")
+            url = HISTORY_DETAIL_URL_TMPL.format(txn_id=urllib.parse.quote(txn_id))
+            status, body = cached_upstream_get(
+                _member_cache_key(token, f"txn-detail:{txn_id}"), TXN_DETAIL_CACHE_TTL_SECONDS,
+                url, token=token, extra_headers={"lang": "en"}, refresh=refresh)
+            self._send_json(status if status else 502, body)
+            return
+
+        if path == "/api/member/transactions":
+            group = (query.get("group") or ["E"])[0].strip().upper()
+            if not TXN_GROUP_RE.match(group):
+                self._send_error_msg(400, "Invalid group (use E or B)")
+                return
+            try:
+                max_results = int((query.get("maxResults") or ["50"])[0])
+            except ValueError:
+                self._send_error_msg(400, "Invalid maxResults")
+                return
+            max_results = max(1, min(max_results, 100))
+            token = self._require_token()
+            if not token:
+                return
+            refresh = (query.get("refresh") or [""])[0] in ("1", "true")
+            url = (f"{HISTORY_LIST_URL}?transactionGroupCode={group}"
+                   f"&maxResults={max_results}")
+            status, body = cached_upstream_get(
+                _member_cache_key(token, f"txn:{group}:{max_results}"), MEMBER_CACHE_TTL_SECONDS,
+                url, token=token, extra_headers={"lang": "en"}, refresh=refresh)
+            self._send_json(status if status else 502, body)
             return
 
         # ---- booking (PNR) — /api/booking/{pnr}[/baggage|/services] ----

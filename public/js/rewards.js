@@ -66,19 +66,19 @@ function refreshCacheStatusUI(){
   refreshAirlineFilter();
   refreshPriorityCodes();
   if(!routesCache||!routesCache.syncedAt){
-    $('cacheStatus').textContent='No route cache yet. Click "Sync route data" (requires a token) to fetch routes for all SkyTeam airlines once.';
+    $('cacheStatus').textContent='No route data bundled with this deployment yet.';
   }else{
     const n=Object.keys(routesCache.airlines||{}).length;
-    $('cacheStatus').textContent=`Cache last synced ${routesCache.syncedAt} · ${n} airline(s) cached.`;
+    $('cacheStatus').textContent=`Route data last synced ${routesCache.syncedAt} · ${n} airline(s) · refreshed every other week.`;
   }
   const mode=searchMode();
   if(mode==='airline'){
     const iata=$('airline').value;
     if(iata&&(!routesCache||!routesCache.airlines||!routesCache.airlines[iata])){
-      setCacheWarning(`No cached routes for ${airlineLabel(iata)}. Sync route data, then re-select this airline.`); return;
+      setCacheWarning(`No route data for ${airlineLabel(iata)} yet — it will appear after the next scheduled data sync.`); return;
     }
   }else if(!routesCache||!routesCache.airlines||!Object.keys(routesCache.airlines).length){
-    setCacheWarning('Cache is empty — sync route data before using By airport mode.'); return;
+    setCacheWarning('Route data is empty — By airport mode will work again after the next scheduled data sync.'); return;
   }
   if(routesCache&&routesCache.lastFailures&&routesCache.lastFailures.length){
     setCacheWarning(`Last sync had failures: ${routesCache.lastFailures.map(f=>`${f.airlineName} (${f.iataCode}): ${f.error}`).join(' · ')}`);
@@ -734,35 +734,6 @@ $('swapBtn').addEventListener('click', ()=>{
     if(setSelectValue('origin',b)&&b) populateAirportFirstDestination(b);
     if(setSelectValue('destination',a)&&a&&b) updateRouteAirlinesPreview(b,a);
   }
-});
-
-/* ---- sync / reset ---- */
-$('syncRoutesBtn').addEventListener('click', async ()=>{
-  if(!token()){ openAuthModal('sync'); return; }
-  $('syncRoutesBtn').disabled=true; $('resetCacheBtn').disabled=true;
-  $('cacheStatus').textContent='Syncing… one call per SkyTeam airline with a short delay, ~20–30s.';
-  setCacheWarning('');
-  const progress=startProgressPoll('/api/sync-progress',{wrap:'syncProgress',fill:'syncProgressFill',label:'syncProgressLabel',pct:'syncProgressPct'});
-  try{
-    const r=await fetch('/api/sync-routes',{method:'POST',headers:{'X-Auth-Token':token()}});
-    const text=await r.text(); renderDebugJson($('debugRes'), text);
-    let s; try{s=JSON.parse(text);}catch{s={};}
-    if(!r.ok||s.success===false){ $('cacheStatus').textContent='Sync failed.'; setCacheWarning(s.message||`Sync failed (HTTP ${r.status}).`); }
-    else{
-      await loadRoutesCache();
-      const fn=s.failureCount?` · ${s.failureCount} airline(s) failed (kept previous data)`:'';
-      $('cacheStatus').textContent=`Synced ${s.successCount}/${s.totalAirlines} airlines at ${s.syncedAt}${fn}.`;
-      if(s.failures&&s.failures.length) setCacheWarning(s.failures.map(f=>`${f.airlineName} (${f.iataCode}): ${f.error}`).join(' · '));
-      applyMode();
-    }
-  }catch(e){ $('cacheStatus').textContent='Sync failed.'; setCacheWarning('Network error during sync: '+e.message); }
-  finally{ progress.stop(); progress.finish(); progress.hide(); $('syncRoutesBtn').disabled=false; $('resetCacheBtn').disabled=false; }
-});
-$('resetCacheBtn').addEventListener('click', async ()=>{
-  $('resetCacheBtn').disabled=true;
-  try{ const r=await fetch('/api/reset-cache',{method:'POST',headers:{'X-Auth-Token':token()}}); renderDebugJson($('debugRes'), await r.text()); await loadRoutesCache(); applyMode(); }
-  catch(e){ setCacheWarning('Network error clearing cache: '+e.message); }
-  finally{ $('resetCacheBtn').disabled=false; }
 });
 
 /* ---- payload ---- */

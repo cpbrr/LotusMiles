@@ -56,12 +56,12 @@ async function loadMileageCacheStatus(){
 }
 function refreshMCacheStatusUI(){
   if(!mCache||!mCache.syncedAt){
-    $('mCacheStatus').textContent='Not synced yet. Carriers, booking classes and origins load lazily as you use the form below, or click "Sync mileage data" to pre-warm everything at once.';
+    $('mCacheStatus').textContent='Not synced yet — carriers, booking classes and origins load lazily as you use the form below.';
   }else{
     // origins is a single shared list (same airports regardless of carrier),
     // not one per airline -- see the backend migration note in server.py.
     const nOrigins=(mCache.origins||[]).length;
-    $('mCacheStatus').textContent=`Last full sync ${mCache.syncedAt} · ${(mCache.carriers||[]).length} carrier(s) · ${nOrigins} shared origin airport(s) cached.`;
+    $('mCacheStatus').textContent=`Mileage data last synced ${mCache.syncedAt} · ${(mCache.carriers||[]).length} carrier(s) · ${nOrigins} origin airport(s) · refreshed every other week.`;
   }
   if(mCache&&mCache.lastFailures&&mCache.lastFailures.length){
     setMCacheWarning(`Last sync had failures: ${mCache.lastFailures.map(f=>`${f.resource}: ${f.error}`).join(' · ')}`);
@@ -227,37 +227,3 @@ $('mCalcBtn').addEventListener('click', async ()=>{
   finally{ btn.disabled=false; btn.classList.remove('is-loading'); label.textContent='Calculate miles'; }
 });
 
-$('mSyncBtn').addEventListener('click', async ()=>{
-  $('mSyncBtn').disabled=true; $('mResetBtn').disabled=true;
-  $('mCacheStatus').textContent='Syncing… carriers + reserved accounts, then booking classes per carrier (~1.5s each).';
-  setMCacheWarning('');
-  const progress=startProgressPoll('/api/mileage/sync-progress',{wrap:'mSyncProgress',fill:'mSyncProgressFill',label:'mSyncProgressLabel',pct:'mSyncProgressPct'});
-  try{
-    const r=await fetch('/api/mileage/sync',{method:'POST',headers:{'X-Auth-Token':token()}});
-    const text=await r.text(); renderDebugJson($('mDebugRes'), text);
-    let s; try{s=JSON.parse(text);}catch{s={};}
-    if(!r.ok||s.success===false){ $('mCacheStatus').textContent='Sync failed.'; setMCacheWarning(s.message||`Sync failed (HTTP ${r.status}).`); }
-    else{
-      await loadMileageCacheStatus();
-      const fn=s.failureCount?` · ${s.failureCount} failure(s)`:'';
-      $('mCacheStatus').textContent=`Synced ${s.totalAirlines} carrier(s) at ${s.syncedAt}${fn}.`;
-      if(s.failures&&s.failures.length) setMCacheWarning(s.failures.map(f=>`${f.resource}: ${f.error}`).join(' · '));
-      await Promise.all([loadMCarriers(), loadMReservedAccounts()]);
-    }
-  }catch(e){ $('mCacheStatus').textContent='Sync failed.'; setMCacheWarning('Network error during sync: '+e.message); }
-  finally{ progress.stop(); progress.finish(); progress.hide(); $('mSyncBtn').disabled=false; $('mResetBtn').disabled=false; }
-});
-$('mResetBtn').addEventListener('click', async ()=>{
-  $('mResetBtn').disabled=true;
-  try{
-    const r=await fetch('/api/mileage/reset-cache',{method:'POST',headers:{'X-Auth-Token':token()}});
-    renderDebugJson($('mDebugRes'), await r.text());
-    await loadMileageCacheStatus();
-    setSelectOptions($('mBookingClass'),'<option value="">Select fare group</option>',true);
-    setSelectOptions($('mOrigin'),'<option value="">Select origin</option>',true);
-    setSelectOptions($('mDestination'),'<option value="">Select destination</option>',true);
-    $('mResults').innerHTML='';
-    await Promise.all([loadMCarriers(), loadMReservedAccounts()]);
-  }catch(e){ setMCacheWarning('Network error clearing cache: '+e.message); }
-  finally{ $('mResetBtn').disabled=false; }
-});
