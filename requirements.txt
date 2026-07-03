@@ -1,0 +1,4 @@
+# The API is Python stdlib only; certifi guarantees a current, working CA
+# bundle for upstream TLS verification on every platform (verification is
+# mandatory — see api/index.py).
+certifi>=2024.2.2
