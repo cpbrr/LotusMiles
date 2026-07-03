@@ -172,6 +172,18 @@ class TestCacheKeys(unittest.TestCase):
 
 
 class TestLoginRateLimit(unittest.TestCase):
+    """Per-instance fallback limiter (Redis forced unavailable)."""
+
+    def setUp(self):
+        # Force the in-memory path regardless of the developer's environment.
+        self._orig = api._redis_incr_with_expiry
+        api._redis_incr_with_expiry = lambda key, window: None
+        api._LOGIN_ATTEMPTS.clear()
+
+    def tearDown(self):
+        api._redis_incr_with_expiry = self._orig
+        api._LOGIN_ATTEMPTS.clear()
+
     def test_blocks_after_limit_within_window(self):
         ip = "test-ip-1"
         now = 1000.0
@@ -189,6 +201,45 @@ class TestLoginRateLimit(unittest.TestCase):
         for _ in range(api.LOGIN_RATE_LIMIT + 1):
             api.login_rate_limited("test-ip-3", now=3000.0)
         self.assertFalse(api.login_rate_limited("test-ip-4", now=3000.0))
+
+
+class TestRedisRateLimit(unittest.TestCase):
+    """Global Upstash-backed path and its fail-safe fallback."""
+
+    def test_unconfigured_returns_none(self):
+        # With no REST credentials, the helper must report "unavailable" so the
+        # caller falls back rather than erroring.
+        orig_url, orig_token = api.REDIS_REST_URL, api.REDIS_REST_TOKEN
+        api.REDIS_REST_URL, api.REDIS_REST_TOKEN = "", ""
+        try:
+            self.assertFalse(api.redis_available())
+            self.assertIsNone(api._redis_incr_with_expiry("k", 60))
+        finally:
+            api.REDIS_REST_URL, api.REDIS_REST_TOKEN = orig_url, orig_token
+
+    def test_global_count_over_limit_blocks(self):
+        orig = api._redis_incr_with_expiry
+        counts = iter([1, 2, 3, 4, 5, 6])
+        api._redis_incr_with_expiry = lambda key, window: next(counts)
+        try:
+            for _ in range(api.LOGIN_RATE_LIMIT):
+                self.assertFalse(api.login_rate_limited("ip"))
+            # The 6th call returns count=6 > limit 5 → blocked.
+            self.assertTrue(api.login_rate_limited("ip"))
+        finally:
+            api._redis_incr_with_expiry = orig
+
+    def test_redis_failure_falls_back_to_local(self):
+        orig = api._redis_incr_with_expiry
+        api._redis_incr_with_expiry = lambda key, window: None  # simulate outage
+        api._LOGIN_ATTEMPTS.clear()
+        try:
+            for _ in range(api.LOGIN_RATE_LIMIT):
+                self.assertFalse(api.login_rate_limited("ip-fb", now=9000.0))
+            self.assertTrue(api.login_rate_limited("ip-fb", now=9000.0))
+        finally:
+            api._redis_incr_with_expiry = orig
+            api._LOGIN_ATTEMPTS.clear()
 
 
 class TestRouteResolution(unittest.TestCase):

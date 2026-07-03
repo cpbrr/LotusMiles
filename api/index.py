@@ -27,8 +27,10 @@ strict):
     never used as cache keys in raw form (SHA-256 digests only).
   * Request bodies are size-capped; login and estimate bodies are rebuilt
     from an explicit field whitelist rather than forwarded verbatim.
-  * Login attempts are rate-limited per client IP (best effort per instance;
-    put Vercel WAF rate rules in front for a hard guarantee).
+  * Login attempts are rate-limited per client IP — globally via Upstash
+    Redis when its REST credentials are in the environment, otherwise via a
+    per-instance in-memory counter. Fails safe (never locks out, never opens
+    to unlimited) when the datastore is unavailable.
   * Every API response carries Cache-Control: no-store plus the standard
     hardening headers, and access logs omit query strings (PNR last names
     ride in query parameters).
@@ -235,20 +237,74 @@ def sanitize_estimate_payload(body):
     return customer_id, payload, None
 
 
-# ---------- login rate limiting (best effort, per instance) ----------
+# ---------- login rate limiting ----------
 #
-# Slows credential-stuffing through the login proxy. In-memory, so on Vercel
-# it is per warm instance — treat it as a speed bump and configure a Vercel
-# WAF rate-limit rule on /api/login for a platform-level guarantee.
+# Slows credential-stuffing through the login proxy. Two layers:
+#
+#   1. A global counter in Upstash Redis (free tier, added via the Vercel
+#      Marketplace) when its REST credentials are present in the environment.
+#      This is the real limit — it holds across every serverless instance,
+#      unlike an in-memory counter that each warm instance keeps separately.
+#   2. A per-instance in-memory fallback, used when Redis is unconfigured or
+#      unreachable. It never fails open to unlimited, and a Redis outage can
+#      never lock a legitimate user out.
 
 LOGIN_RATE_LIMIT = 5
 LOGIN_RATE_WINDOW_SECONDS = 60
+
+# Vercel's Upstash/KV Marketplace integration injects KV_REST_API_*; a direct
+# Upstash integration injects UPSTASH_REDIS_REST_*. Accept either.
+REDIS_REST_URL = (os.environ.get("KV_REST_API_URL")
+                  or os.environ.get("UPSTASH_REDIS_REST_URL") or "").rstrip("/")
+REDIS_REST_TOKEN = (os.environ.get("KV_REST_API_TOKEN")
+                    or os.environ.get("UPSTASH_REDIS_REST_TOKEN") or "")
+# Keep this short: a slow datastore must never stall a sign-in — on timeout we
+# fall back to the in-memory limiter.
+REDIS_TIMEOUT_SECONDS = 2
+
+
+def redis_available():
+    return bool(REDIS_REST_URL and REDIS_REST_TOKEN)
+
+
+def _redis_incr_with_expiry(key, window_seconds):
+    """Atomically INCR `key` and, on first use, set its TTL (EXPIRE ... NX) in
+    one pipelined round trip. Returns the post-increment count, or None if
+    Redis is unconfigured / errored / timed out — the caller then falls back
+    to the in-memory limiter. The token is only ever sent in the Authorization
+    header, never logged."""
+    if not redis_available():
+        return None
+    body = json.dumps([
+        ["INCR", key],
+        ["EXPIRE", key, str(int(window_seconds)), "NX"],
+    ]).encode("utf-8")
+    req = urllib.request.Request(
+        f"{REDIS_REST_URL}/pipeline", data=body,
+        headers={"Authorization": f"Bearer {REDIS_REST_TOKEN}",
+                 "Content-Type": "application/json"},
+        method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=REDIS_TIMEOUT_SECONDS, context=SSL_CONTEXT) as resp:
+            results = json.loads(resp.read().decode("utf-8"))
+        # Upstash pipeline returns [{"result": <count>}, {"result": 0|1}];
+        # an {"error": ...} entry means that command failed.
+        first = results[0] if isinstance(results, list) and results else {}
+        if not isinstance(first, dict) or "error" in first:
+            return None
+        count = first.get("result")
+        return int(count) if count is not None else None
+    except (urllib.error.URLError, ssl.SSLError, OSError, ValueError, KeyError, IndexError):
+        return None
+
+
 _LOGIN_ATTEMPTS = {}
 _LOGIN_ATTEMPTS_LOCK = threading.Lock()
 
 
-def login_rate_limited(client_ip, now=None):
-    """Record one attempt for client_ip; True if it should be rejected."""
+def _login_rate_limited_local(client_ip, now=None):
+    """Per-instance sliding-window fallback. Record one attempt; True if it
+    should be rejected."""
     now = time.time() if now is None else now
     cutoff = now - LOGIN_RATE_WINDOW_SECONDS
     with _LOGIN_ATTEMPTS_LOCK:
@@ -263,6 +319,16 @@ def login_rate_limited(client_ip, now=None):
             _LOGIN_ATTEMPTS.clear()
             _LOGIN_ATTEMPTS[client_ip] = attempts
     return False
+
+
+def login_rate_limited(client_ip, now=None):
+    """True if this login attempt for client_ip should be rejected. Prefers
+    the global Upstash counter; falls back to the per-instance limiter when
+    Redis is unavailable."""
+    count = _redis_incr_with_expiry(f"ratelimit:login:{client_ip}", LOGIN_RATE_WINDOW_SECONDS)
+    if count is not None:
+        return count > LOGIN_RATE_LIMIT
+    return _login_rate_limited_local(client_ip, now=now)
 
 
 # ---------- security headers ----------
