@@ -182,6 +182,39 @@ class TestLoginRateLimit(unittest.TestCase):
         self.assertFalse(api.login_rate_limited("test-ip-4", now=3000.0))
 
 
+class TestRouteResolution(unittest.TestCase):
+    """The Vercel rewrite may hand the function the original path or the
+    rewrite destination — both must resolve to the same route."""
+
+    def test_original_path_passes_through(self):
+        path, query = api.resolve_route_path("/api/airlines", {})
+        self.assertEqual(path, "/api/airlines")
+
+    def test_orig_query_param_recovers_route(self):
+        path, query = api.resolve_route_path("/api/index?__orig=mileage/carriers", {})
+        self.assertEqual(path, "/api/mileage/carriers")
+        self.assertNotIn("__orig", query)
+
+    def test_orig_preserves_other_query_params(self):
+        path, query = api.resolve_route_path(
+            "/api/index?__orig=mileage/booking-classes&airlineCode=VN", {})
+        self.assertEqual(path, "/api/mileage/booking-classes")
+        self.assertEqual(query.get("airlineCode"), ["VN"])
+
+    def test_uninterpolated_placeholder_is_ignored(self):
+        path, query = api.resolve_route_path("/api/index?__orig=:path*", {})
+        self.assertEqual(path, "/api/index")
+
+    def test_route_matches_header_fallback(self):
+        path, query = api.resolve_route_path(
+            "/api/index", {"x-now-route-matches": "path=member%2Fsummary"})
+        self.assertEqual(path, "/api/member/summary")
+
+    def test_orig_cannot_escape_api_prefix(self):
+        path, query = api.resolve_route_path("/api/index?__orig=/../../etc", {})
+        self.assertTrue(path.startswith("/api/"))
+
+
 class TestSecurityHeaders(unittest.TestCase):
     def test_api_responses_are_never_cacheable(self):
         self.assertEqual(api.API_SECURITY_HEADERS.get("Cache-Control"), "no-store")
