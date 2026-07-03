@@ -21,7 +21,7 @@ function tierName(code, fallback){ return TIER_NAMES[code] || fallback || code |
 function setMemberStatus(msg, type){ const el=$('memberStatus'); el.textContent=msg||''; el.className='status'+(type?' '+type:''); }
 
 async function fetchMemberJson(url){
-  const r = await fetch(url, { headers: {'X-Auth-Token': token()} });
+  const r = await fetch(url, { credentials:'same-origin' });
   if(r.status===401) throw new AuthExpiredError('Session expired');
   const j = await r.json().catch(()=>({}));
   if(!r.ok || j.success===false){

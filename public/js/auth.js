@@ -1,15 +1,16 @@
-/* ==========================================================================
-   auth.js — session token + sign-in modal.
-   The bearer token lives only in this tab's memory (never persisted); every
-   other module reads it through token().
+/* ========================================================================== 
+   auth.js - session cookie + sign-in modal.
+   Credentials are submitted only to the same-origin proxy. The browser never
+   stores or reads the upstream bearer token; the server keeps it in an
+   HttpOnly session cookie for API calls.
    ========================================================================== */
 
-let sessionToken = '';
+let sessionActive = false;
 let authMethod = 'email'; // email | phone | bsv | token
 let connectedMemberNumber = '';
-function token(){ return sessionToken; }
+function token(){ return sessionActive; }
 
-// Thrown by callSearch() whenever the API responds 401, so an expired token
+// Thrown by callSearch() whenever the API responds 401, so an expired session
 // can be handled identically (bubble up, stop the in-flight work, prompt
 // re-login) wherever it happens.
 class AuthExpiredError extends Error {}
@@ -32,20 +33,30 @@ function setAppTierClass(tierClass){
 }
 
 function setConn(ok){
-  $('connDot').className = 'dot' + (ok ? ' ok' : '');
-  $('connText').textContent = ok ? (connectedMemberNumber || 'Signed in') : 'Not signed in';
-  $('topLogoutBtn').style.display = ok ? '' : 'none';
-  if(!ok){
+  sessionActive = !!ok;
+  $('connDot').className = 'dot' + (sessionActive ? ' ok' : '');
+  $('connText').textContent = sessionActive ? (connectedMemberNumber || 'Signed in') : 'Not signed in';
+  $('topLogoutBtn').style.display = sessionActive ? '' : 'none';
+  if(!sessionActive){
     connectedMemberNumber = '';
     setAppTierClass('');
   }
 }
 
+async function refreshSessionState(){
+  try{
+    const r = await fetch('/api/session', { cache:'no-store', credentials:'same-origin' });
+    const j = await r.json().catch(()=>({}));
+    setConn(!!(r.ok && j.authenticated));
+  }catch(e){
+    setConn(false);
+  }
+  return sessionActive;
+}
+
 /* ---- auth modal ----
-   pendingAction remembers *why* the modal was opened (a blocked search, a
-   blocked sync, or the member page needing data) so authSuccess() can
-   automatically resume that action once sign-in succeeds, instead of
-   leaving the user to notice and re-click it. */
+   pendingAction remembers why the modal was opened (a blocked search, sync,
+   or member page load) so authSuccess() can resume that action after sign-in. */
 let pendingAction = null; // null | 'search' | 'sync' | 'member'
 let authCloseTimer = null;
 
@@ -63,10 +74,9 @@ function openAuthModal(pending){
   $('authModal').classList.add('open');
 }
 
-// Sign out: forget the in-memory token and let every module react (the
-// member page falls back to its sign-in prompt, search prompts on next use).
-function logout(){
-  sessionToken = '';
+// Sign out: expire the HttpOnly session cookie and let every module react.
+async function logout(){
+  try{ await fetch('/api/logout', { method:'POST', credentials:'same-origin' }); }catch(e){}
   setConn(false);
   closeAuthModal();
   setAuthStatus('');
@@ -159,25 +169,38 @@ $('loginBtn').addEventListener('click', async ()=>{
   setAuthStatus(''); $('loginBtn').disabled=true;
   try{
     const r=await fetch('/api/login',{
-      method:'POST',headers:{'Content-Type':'application/json'},
+      method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
       body:JSON.stringify({ username, password, phoneCode, type: authMethod })
     });
     const text=await r.text(); renderDebugJson($('debugRes'), text);
     let json; try{json=JSON.parse(text);}catch{json={};}
     if(!r.ok || json.success===false){
-      setAuthStatus(`Sign-in failed${r.status?` (HTTP ${r.status})`:''}: ${json.message||'see developer tools'}`,'error'); return;
+      setAuthStatus(`Sign-in failed${r.status?` (HTTP ${r.status})`:''}: ${json.message||'try again'}`,'error'); return;
     }
-    sessionToken=json.token||'';
-    if(!sessionToken){ setAuthStatus('Signed in, but no token was returned — check developer tools.','error'); return; }
+    $('loginPass').value='';
     authSuccess();
   }catch(e){ setAuthStatus('Network error: '+e.message,'error'); }
   finally{ $('loginBtn').disabled=false; }
 });
 
-// "Use token" confirms the pasted token and closes the modal
-$('useTokenBtn').addEventListener('click', ()=>{
+// "Use token" submits the pasted bearer token once, then the server stores it
+// behind an HttpOnly session cookie for future same-origin API calls.
+$('useTokenBtn').addEventListener('click', async ()=>{
   const t=$('token').value.trim();
   if(!t){ setAuthStatus('Paste a token first.','error'); return; }
-  sessionToken=t;
-  authSuccess();
+  setAuthStatus(''); $('useTokenBtn').disabled=true;
+  try{
+    const r=await fetch('/api/session',{
+      method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
+      body:JSON.stringify({ token:t })
+    });
+    const text=await r.text(); renderDebugJson($('debugRes'), text);
+    let json; try{json=JSON.parse(text);}catch{json={};}
+    if(!r.ok || json.success===false){
+      setAuthStatus(`Token setup failed${r.status?` (HTTP ${r.status})`:''}: ${json.message||'try again'}`,'error'); return;
+    }
+    $('token').value='';
+    authSuccess();
+  }catch(e){ setAuthStatus('Network error: '+e.message,'error'); }
+  finally{ $('useTokenBtn').disabled=false; }
 });

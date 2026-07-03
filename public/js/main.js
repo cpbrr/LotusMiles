@@ -37,6 +37,7 @@ const mDatePicker = createDatePicker('mDate', { min: ()=>new Date() });
   initAirlineFilterPanel();
   initPriorityPanel();
   setAuthMethod('email');
+  await refreshSessionState();
 
   const tomorrow=new Date(); tomorrow.setDate(tomorrow.getDate()+1);
   departureDatePicker.setValue(tomorrow, {silent:true});

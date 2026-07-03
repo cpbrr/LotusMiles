@@ -744,7 +744,7 @@ $('syncRoutesBtn').addEventListener('click', async ()=>{
   setCacheWarning('');
   const progress=startProgressPoll('/api/sync-progress',{wrap:'syncProgress',fill:'syncProgressFill',label:'syncProgressLabel',pct:'syncProgressPct'});
   try{
-    const r=await fetch('/api/sync-routes',{method:'POST',headers:{'X-Auth-Token':token()}});
+    const r=await fetch('/api/sync-routes',{method:'POST',credentials:'same-origin'});
     const text=await r.text(); renderDebugJson($('debugRes'), text);
     let s; try{s=JSON.parse(text);}catch{s={};}
     if(!r.ok||s.success===false){ $('cacheStatus').textContent='Sync failed.'; setCacheWarning(s.message||`Sync failed (HTTP ${r.status}).`); }
@@ -796,7 +796,7 @@ function buildPayload(){
 async function callSearch(iata,origin,destination,departureDate,signal){
   const payload=buildSearchPayload(iata, origin, destination, departureDate);
   renderDebugJson($('debugReq'), JSON.stringify(payload));
-  const r=await fetch('/api/search',{method:'POST',headers:{'Content-Type':'application/json','X-Auth-Token':token()},body:JSON.stringify(payload),signal});
+  const r=await fetch('/api/search',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(payload),signal});
   const text=await r.text(); renderDebugJson($('debugRes'), text);
   let json; try{json=JSON.parse(text);}catch{json={};}
   // Thrown (not returned) so a 401 partway through a multi-leg/multi-path

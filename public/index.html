@@ -183,7 +183,7 @@
         <div class="debug-actions">
           <div class="debug-action">
             <button class="btn" id="syncRoutesBtn" type="button">Sync route data (all airlines)</button>
-            <p class="debug-desc">Calls the live Vietnam Airlines routes API once per SkyTeam airline (needs a bearer token) and saves the result to <code>data/routes_cache.json</code>, so searches read from disk instead of hitting the live API every time. Takes ~20–30s.</p>
+            <p class="debug-desc">Calls the live Vietnam Airlines routes API once per SkyTeam airline (needs a signed-in session) and saves the result to the runtime route cache, so searches avoid hitting the live API every time. Takes ~20-30s.</p>
           </div>
           <div class="debug-action">
             <button class="btn" id="resetCacheBtn" type="button">Reset cache</button>
@@ -348,7 +348,7 @@
         <input id="loginPass" type="password" autocomplete="current-password" placeholder="Password">
       </div>
       <button class="btn primary mt6" id="loginBtn" type="button" style="width:100%;">Sign in</button>
-      <div class="muted mt6">Sent to the local proxy for this one request — never saved to disk.</div>
+      <div class="muted mt6">Sent to the same-origin proxy for this one request and never saved to disk.</div>
     </div>
 
     <!-- bearer token -->
@@ -361,7 +361,7 @@
         </div>
       </div>
       <button class="btn primary mt6" id="useTokenBtn" type="button" style="width:100%;">Use token</button>
-      <div class="muted mt6">Lives only in this browser tab. Re-paste if it expires or you reload.</div>
+      <div class="muted mt6">Submitted once to create an HttpOnly session cookie. Re-paste only after it expires or you sign out.</div>
     </div>
 
     <div id="authStatus" class="status"></div>
