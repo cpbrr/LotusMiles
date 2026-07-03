@@ -440,7 +440,9 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.09);--tier-bg-b:rgba(213,171,76,.16);-
 @keyframes fade{from{opacity:0;}to{opacity:1;}}
 @keyframes fade-out{from{opacity:1;}to{opacity:0;}}
 .modal{
-  width:100%;max-width:430px;background:var(--panel);
+  /* Wide enough for all 4 sign-in method chips (Email / Phone number /
+     Card number / Bearer token) to sit on one row. */
+  width:100%;max-width:500px;background:var(--panel);
   border:1px solid var(--border-2);border-radius:16px;padding:24px;position:relative;
   box-shadow:var(--shadow-pop);animation:pop .18s ease;
 }
@@ -578,6 +580,26 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.09);--tier-bg-b:rgba(213,171,76,.16);-
 .cabin.empty{background:var(--field);}
 .cabin.empty .cabin-name{color:var(--muted-2);}
 .cabin.empty .miles{color:var(--muted-2);font-size:15px;font-weight:600;}
+
+/* ---- award-search redemption estimate (public, no login) ----
+   Reuses the exact .cabin economy/premium_economy/business gradients from
+   the real search results above, just laid out as a standalone row instead
+   of nested inside a .flight card, so it visually matches once the user
+   does sign in and search. */
+.estimate-panel{margin-top:12px;padding:14px 16px;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius-sm);box-shadow:var(--shadow-1);}
+.estimate-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap;}
+.estimate-title{font-size:13.5px;font-weight:700;}
+.estimate-season{font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;}
+.estimate-season.peak{color:var(--red);background:rgba(204,61,77,.1);border:1px solid rgba(204,61,77,.3);}
+.estimate-season.regular{color:var(--green);background:rgba(30,158,106,.1);border:1px solid rgba(30,158,106,.3);}
+.estimate-classes{display:flex;border-radius:10px;overflow:hidden;box-shadow:var(--shadow-1);}
+.estimate-classes .cabin{width:auto;flex:1;border-left-color:rgba(0,0,0,.15);}
+.estimate-classes .cabin:first-child{border-left:none;}
+.estimate-skel{display:flex;gap:1px;border-radius:10px;overflow:hidden;}
+.estimate-skel .skel{flex:1;height:88px;border-radius:0;}
+.estimate-cta{width:100%;margin-top:12px;}
+.estimate-status{margin-top:8px;}
+.estimate-status:empty{display:none;}
 
 .empty-row{
   background:var(--panel);border:1px dashed var(--border-2);border-radius:var(--radius-sm);
@@ -1029,11 +1051,17 @@ details.debug[open] > summary::before{content:"▾ ";}
 .txn-main{flex:1;min-width:0;}
 .txn-type{font-size:13.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .txn-sub{font-size:11.5px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.txn-amounts{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:0 0 auto;}
+.txn-amounts{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:0 0 auto;}
+.txn-award-label{font-size:9.5px;font-weight:700;color:var(--muted-2);text-transform:uppercase;letter-spacing:.5px;}
 .txn-miles{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.2px;}
 .txn-miles.pos{color:var(--green);}
 .txn-miles.neg{color:var(--red);}
-.txn-qual{font-size:10.5px;font-weight:650;color:var(--muted-2);white-space:nowrap;}
+/* Qualifying miles get their own pill (not just a fainter caption) so it
+   reads as a distinct metric from the award-miles number above it. */
+.txn-qual{
+  font-size:10.5px;font-weight:700;color:var(--primary-2);white-space:nowrap;
+  background:var(--primary-soft);border:1px solid var(--primary);border-radius:999px;padding:2px 8px;
+}
 .txn-head .caret{flex:0 0 auto;color:var(--muted-2);font-size:11px;transition:transform .15s;}
 .txn.open .txn-head .caret{transform:rotate(180deg);}
 .txn-detail{border-top:1px solid var(--border);padding:12px 15px;background:var(--panel-2);font-size:12.5px;}

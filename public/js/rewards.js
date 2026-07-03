@@ -679,6 +679,7 @@ function applyMode(){
     refreshMaxStopsOptions(null,null);
   }
   refreshCacheStatusUI();
+  maybeRunEstimate();
 }
 document.querySelectorAll('#modeSeg button').forEach(b=>{
   b.addEventListener('click', ()=>{
@@ -692,28 +693,32 @@ $('airline').addEventListener('change', e=>{
   if(searchMode()!=='airline')return;
   markResultsStale();
   const iata=e.target.value;
-  if(!iata){ $('origin').innerHTML='<option value="">Select airline first</option>'; $('origin').disabled=true; $('destination').innerHTML='<option value="">Select airline first</option>'; $('destination').disabled=true; refreshCacheStatusUI(); return; }
+  if(!iata){ $('origin').innerHTML='<option value="">Select airline first</option>'; $('origin').disabled=true; $('destination').innerHTML='<option value="">Select airline first</option>'; $('destination').disabled=true; refreshCacheStatusUI(); maybeRunEstimate(); return; }
   populateAirlineFirstOrigin(iata);
+  maybeRunEstimate();
 });
 $('origin').addEventListener('change', e=>{
   markResultsStale();
   const origin=e.target.value;
   if(searchMode()==='airline'){
     const iata=$('airline').value;
-    if(!origin){ $('destination').innerHTML='<option value="">Select origin first</option>'; $('destination').disabled=true; return; }
+    if(!origin){ $('destination').innerHTML='<option value="">Select origin first</option>'; $('destination').disabled=true; maybeRunEstimate(); return; }
     populateAirlineFirstDestination(iata,origin);
   }else{
     if(!origin){ $('destination').innerHTML='<option value="">Select origin first</option>'; $('destination').disabled=true; return; }
     populateAirportFirstDestination(origin);
   }
+  maybeRunEstimate();
 });
 $('destination').addEventListener('change', e=>{
   markResultsStale();
-  if(searchMode()!=='airport')return;
-  const origin=$('origin').value, dest=e.target.value;
-  if(!origin||!dest){ $('routeAirlinesInfo').textContent=''; return; }
-  refreshMaxStopsOptions(origin,dest);
-  updateRouteAirlinesPreview(origin,dest);
+  if(searchMode()==='airport'){
+    const origin=$('origin').value, dest=e.target.value;
+    if(!origin||!dest){ $('routeAirlinesInfo').textContent=''; return; }
+    refreshMaxStopsOptions(origin,dest);
+    updateRouteAirlinesPreview(origin,dest);
+  }
+  maybeRunEstimate();
 });
 $('maxStops').addEventListener('change', ()=>{
   markResultsStale();
@@ -722,6 +727,7 @@ $('maxStops').addEventListener('change', ()=>{
   const origin=$('origin').value, dest=$('destination').value;
   if(origin&&dest) updateRouteAirlinesPreview(origin,dest);
 });
+$('departureDate').addEventListener('change', maybeRunEstimate);
 
 $('swapBtn').addEventListener('click', ()=>{
   const a=$('origin').value, b=$('destination').value;
@@ -734,6 +740,10 @@ $('swapBtn').addEventListener('click', ()=>{
     if(setSelectValue('origin',b)&&b) populateAirportFirstDestination(b);
     if(setSelectValue('destination',a)&&a&&b) updateRouteAirlinesPreview(b,a);
   }
+  // setSelectValue() assigns .value programmatically, which never fires a
+  // native 'change' event, so the field-change hooks above wouldn't otherwise
+  // notice the swap.
+  maybeRunEstimate();
 });
 
 /* ---- payload ---- */
@@ -1146,3 +1156,146 @@ function buildSegmentCardsHtml(json, iata){
     return flights.map(f=>renderOptionCard(f, iata, null, f===mostEfficient)).join('');
   }).join('');
 }
+
+/* ==========================================================================
+   Redemption-cost estimate (public API, no sign-in) — By airline mode only.
+   Fires automatically whenever airline + origin + destination + departure
+   date are all filled, so a visitor sees roughly what a route costs in
+   miles before hitting the sign-in wall that the real (token-gated) search
+   requires. Ends in a CTA that either runs the real search directly (already
+   signed in) or opens the sign-in modal first (mirrors the existing 'search'
+   pendingAction flow, which auto-resumes the search after a successful
+   login).
+   ========================================================================== */
+let estimateAbort = null;
+const estimateResultCache = new Map(); // "iata|origin|dest|date" -> parsed JSON
+function estimateCacheKey(iata,o,d,date){ return `${iata}|${o}|${d}|${date}`; }
+
+function hideEstimatePanel(){
+  $('estimatePanel').style.display='none';
+  $('estimateFindBtn').style.display='none';
+  $('estimateStatus').textContent='';
+  if(estimateAbort){ estimateAbort.abort(); estimateAbort=null; }
+}
+
+// Called after every field that could complete or invalidate the
+// airline+origin+destination+date combo the estimate needs.
+function maybeRunEstimate(){
+  if(searchMode()!=='airline'){ hideEstimatePanel(); return; }
+  const iata=$('airline').value, origin=$('origin').value, destination=$('destination').value, date=$('departureDate').value;
+  if(!iata||!origin||!destination||!date){ hideEstimatePanel(); return; }
+  runEstimate(iata, origin, destination, date);
+}
+
+async function runEstimate(iata, origin, destination, date){
+  const key=estimateCacheKey(iata,origin,destination,date);
+  $('estimatePanel').style.display='';
+  $('estimateFindBtn').style.display='none';
+  $('estimateStatus').textContent='';
+
+  const cached=estimateResultCache.get(key);
+  if(cached){ renderEstimateResult(cached, iata); return; }
+
+  if(estimateAbort) estimateAbort.abort();
+  const ctrl=new AbortController(); estimateAbort=ctrl;
+  $('estimateCabins').innerHTML='<div class="estimate-skel"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>';
+  $('estimateSeason').textContent=''; $('estimateSeason').className='estimate-season';
+  try{
+    const r=await fetch('/api/rewards/estimate',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({origin,destination,operatingAirline:iata,departureDate:date}),
+      signal:ctrl.signal,
+    });
+    const text=await r.text();
+    let json; try{json=JSON.parse(text);}catch{json={};}
+    if(!r.ok||json.success===false){
+      $('estimateCabins').innerHTML='';
+      $('estimateStatus').innerHTML=`<span class="status error" style="padding:0;">Couldn't load an estimate for this route${json.message?': '+escapeHtml(json.message):''}.</span>`;
+      return;
+    }
+    estimateResultCache.set(key, json);
+    renderEstimateResult(json, iata);
+  }catch(e){
+    if(e && e.name==='AbortError') return; // superseded by a newer field change
+    $('estimateCabins').innerHTML='';
+    $('estimateStatus').innerHTML=`<span class="status error" style="padding:0;">Network error: ${escapeHtml(e.message)}</span>`;
+  }finally{
+    if(estimateAbort===ctrl) estimateAbort=null;
+  }
+}
+
+// The response shape for this endpoint is unconfirmed until tested against
+// the live API (same caveat as the accrual miles-estimator in mileage.js) —
+// this tries a handful of likely shapes: flat {economyMiles,...} fields, a
+// nested {cabinClass,miles} array under a few plausible wrapper keys, or
+// either wrapped in {data:{...}}. Raw JSON stays visible in developer tools
+// so the actual shape can be confirmed and this tightened up later.
+function findEstimateMiles(obj, keys){
+  for(const k of keys){ if(obj[k]!=null && !isNaN(Number(obj[k]))) return Number(obj[k]); }
+  return null;
+}
+function extractEstimateCabins(json){
+  const data=(json&&json.data)||json||{};
+  const out={economy:null, premium_economy:null, business:null};
+  out.economy         = findEstimateMiles(data, ['economyMiles','economy','ECONOMY','ecoMiles']);
+  out.premium_economy = findEstimateMiles(data, ['premiumEconomyMiles','premiumEconomy','PREMIUM_ECONOMY','peyMiles']);
+  out.business         = findEstimateMiles(data, ['businessMiles','business','BUSINESS','bizMiles']);
+  const list = Array.isArray(data) ? data
+    : (Array.isArray(data.cabinClasses) ? data.cabinClasses
+    : (Array.isArray(data.classes) ? data.classes
+    : (Array.isArray(data.result) ? data.result : null)));
+  if(list){
+    list.forEach(item=>{
+      if(!item||typeof item!=='object') return;
+      const name=String(item.cabinClass||item.cabin||item.classCode||item.name||'').toUpperCase();
+      const miles=findEstimateMiles(item, ['miles','totalMiles','rewardMiles','value','amount']);
+      if(miles==null) return;
+      if(/PREMIUM/.test(name)) out.premium_economy=miles;
+      else if(/BUSINESS|FIRST/.test(name)) out.business=miles;
+      else if(/ECONOMY/.test(name)) out.economy=miles;
+    });
+  }
+  return out;
+}
+function extractEstimateSeason(json){
+  const data=(json&&json.data)||json||{};
+  if(data.isPeakSeason===true) return 'peak';
+  if(data.isPeakSeason===false) return 'regular';
+  const raw=String(data.seasonName||data.season||data.seasonType||'').toUpperCase();
+  if(/PEAK|CAO\s*ĐIỂM/.test(raw)) return 'peak';
+  if(/REGULAR|LOW|THƯỜNG/.test(raw)) return 'regular';
+  return null;
+}
+
+function estimateCabinCell(miles, cabinClass, label){
+  if(miles==null) return `<div class="cabin empty ${cabinClass}"><div class="cabin-name">${label}</div><div class="miles">—</div></div>`;
+  return `<div class="cabin ${cabinClass}">
+    <div class="cabin-name">${label}</div>
+    <div class="miles">${Number(miles).toLocaleString()}</div>
+    <div class="miles-l">miles</div>
+  </div>`;
+}
+function renderEstimateResult(json, iata){
+  const cabins=extractEstimateCabins(json);
+  const season=extractEstimateSeason(json);
+  // Same rule as real search results: only Vietnam Airlines' own metal has
+  // a Premium Economy cabin — every other SkyTeam partner only ever shows
+  // Economy and Business.
+  const cabinOrder = iata==='VN' ? ['economy','premium_economy','business'] : ['economy','business'];
+  const cabinLabels = {economy:'Economy', premium_economy:'Premium Economy', business:'Business'};
+  $('estimateCabins').innerHTML = `<div class="estimate-classes">${cabinOrder.map(c=>estimateCabinCell(cabins[c], c, cabinLabels[c])).join('')}</div>`;
+
+  const seasonEl=$('estimateSeason');
+  if(season==='peak'){ seasonEl.textContent='⚠ Peak season'; seasonEl.className='estimate-season peak'; }
+  else if(season==='regular'){ seasonEl.textContent='Regular season'; seasonEl.className='estimate-season regular'; }
+  else{ seasonEl.textContent=''; seasonEl.className='estimate-season'; }
+
+  const anyMiles = cabinOrder.some(c=>cabins[c]!=null);
+  $('estimateFindBtn').style.display = anyMiles ? '' : 'none';
+  $('estimateStatus').textContent = anyMiles ? '' : 'This route returned no redemption cost information.';
+}
+
+$('estimateFindBtn').addEventListener('click', ()=>{
+  if(!token()){ openAuthModal('search'); return; }
+  $('searchBtn').click();
+});

@@ -670,7 +670,12 @@ function txnRowHtml(t){
   const kind = txnKind(t);
   const miles = Number(t.bonusMiles)||0;
   const date = prettyDate(String(t.activityDate||'').slice(0,10));
-  let title, sub, qualLine = '';
+  // Two different numbers can appear per row: award miles (redeemable, what
+  // this transaction added/removed from the balance) and, for flights only,
+  // qualifying miles (counts toward tier/Million Miler, never redeemable).
+  // Labeling both explicitly and giving qualifying its own pill/color keeps
+  // them from reading as "one bold number, one vague grey caption".
+  let title, sub, qualLine = '', hasQual = false;
 
   if(kind==='flight'){
     ensureTxnDetailLoaded(t.id);
@@ -680,7 +685,8 @@ function txnRowHtml(t){
       title = a.flightNumber ? `VN ${escapeHtml(String(a.flightNumber))}` : escapeHtml(t.type||'Flight');
       sub = `${a.itinerary?escapeHtml(a.itinerary)+' · ':''}${date}`;
       if(a.qualifyingMiles!=null){
-        qualLine = `<div class="txn-qual" title="Qualifying miles earned">${fmtNum(a.qualifyingMiles)} qual.</div>`;
+        hasQual = true;
+        qualLine = `<span class="txn-qual" title="Qualifying miles: count toward tier &amp; Million Miler status, not redeemable">🎯 ${fmtNum(a.qualifyingMiles)} qualifying</span>`;
       }
     }else if(d && d._error){
       // Detail fetch failed — fall back to the generic type-based line.
@@ -696,6 +702,11 @@ function txnRowHtml(t){
     sub = `${date} · ${escapeHtml(t.statusName||'')}${comment}`;
   }
 
+  // "Award" label only shows up when a qualifying-miles pill is also present
+  // — that's the only case where two numbers share the row and need telling
+  // apart; everywhere else the +/− color already says what the number means.
+  const awardLabel = hasQual ? '<span class="txn-award-label">Award</span>' : '';
+
   return `
     <div class="txn" data-id="${escapeHtml(String(t.id))}" data-kind="${kind}">
       <div class="txn-head">
@@ -705,7 +716,8 @@ function txnRowHtml(t){
           <div class="txn-sub">${sub}</div>
         </div>
         <div class="txn-amounts">
-          <span class="txn-miles ${miles<0?'neg':'pos'}">${miles<0?'−':'+'}${fmtNum(Math.abs(miles))}</span>
+          ${awardLabel}
+          <span class="txn-miles ${miles<0?'neg':'pos'}" title="Award miles: redeemable balance">${miles<0?'−':'+'}${fmtNum(Math.abs(miles))}</span>
           ${qualLine}
         </div>
         <span class="caret">▾</span>
