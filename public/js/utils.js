@@ -59,36 +59,8 @@ function renderDebugJson(el, text){
   el.innerHTML = syntaxHighlightJson(text);
 }
 
-/* ---- sync progress bars ---- */
-// The actual sync (POST /api/sync-routes or /api/mileage/sync) is one long
-// blocking request, so this polls a small in-memory progress endpoint on the
-// server (updated as the sync loop runs, one airline/carrier at a time) to
-// drive a real progress bar rather than a fake animated one.
-function startProgressPoll(progressUrl, ids){
-  const wrap=$(ids.wrap), fill=$(ids.fill), label=$(ids.label), pct=$(ids.pct);
-  wrap.style.display=''; fill.style.width='0%'; fill.classList.remove('done');
-  label.textContent='Starting…'; pct.textContent='0%';
-  async function poll(){
-    try{
-      const r=await fetch(progressUrl);
-      const p=await r.json();
-      const total=p.total||0, current=Math.min(p.current||0,total);
-      const pctVal=total?Math.round((current/total)*100):0;
-      fill.style.width=pctVal+'%';
-      pct.textContent=pctVal+'%';
-      label.textContent=p.currentLabel?`${p.currentLabel} (${current}/${total})`:`${current}/${total}`;
-    }catch(e){ /* transient poll error -- ignore, next tick retries */ }
-  }
-  poll();
-  const timer=setInterval(poll,400);
-  return {
-    stop(){ clearInterval(timer); },
-    finish(){ fill.style.width='100%'; fill.classList.add('done'); pct.textContent='100%'; },
-    hide(){ setTimeout(()=>{ wrap.style.display='none'; }, 700); },
-  };
-}
-
-// Client-driven variant: the by-airport search has no server-side job to
+/* ---- search progress bar ---- */
+// Client-driven: the by-airport search has no server-side job to
 // poll -- it's a sequence of fetches driven entirely from the browser -- so
 // progress here is just "how many of the N candidate paths have finished",
 // updated directly by the caller after each one instead of polled from a URL.

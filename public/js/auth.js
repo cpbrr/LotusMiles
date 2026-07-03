@@ -62,7 +62,7 @@ function setConn(ok){
    blocked sync, or the member page needing data) so authSuccess() can
    automatically resume that action once sign-in succeeds, instead of
    leaving the user to notice and re-click it. */
-let pendingAction = null; // null | 'search' | 'sync' | 'member'
+let pendingAction = null; // null | 'search' | 'member'
 let authCloseTimer = null;
 
 // Modules register interest in auth changes (e.g. member page reloads its
@@ -108,10 +108,26 @@ function authSuccess(){
   closeAuthModal();
   authListeners.forEach(cb=>{ try{ cb(); }catch(e){} });
   if(resume==='search') $('searchBtn').click();
-  else if(resume==='sync') $('syncRoutesBtn').click();
   // 'member' needs no explicit resume: the member module's onAuthChanged
   // listener reloads its data whenever a sign-in succeeds.
 }
+
+/* ---- sign-out confirmation ---- */
+function openConfirmLogout(){
+  $('confirmModal').classList.remove('closing');
+  $('confirmModal').classList.add('open');
+}
+function closeConfirmLogout(){
+  const modal = $('confirmModal');
+  if(!modal.classList.contains('open')) return;
+  modal.classList.remove('open');
+  modal.classList.add('closing');
+  setTimeout(()=>modal.classList.remove('closing'), 190);
+}
+$('confirmLogoutBtn').addEventListener('click', ()=>{ closeConfirmLogout(); logout(); });
+$('confirmCancelBtn').addEventListener('click', closeConfirmLogout);
+$('confirmModal').addEventListener('click', (e)=>{ if(e.target === $('confirmModal')) closeConfirmLogout(); });
+
 $('connPill').addEventListener('click', () => {
   if(token()){
     if(typeof showTab === 'function') showTab('member');
@@ -119,11 +135,15 @@ $('connPill').addEventListener('click', () => {
   }
   openAuthModal(null);
 });
-$('topLogoutBtn').addEventListener('click', logout);
-$('logoutBtn').addEventListener('click', logout);
+$('topLogoutBtn').addEventListener('click', openConfirmLogout);
+$('logoutBtn').addEventListener('click', openConfirmLogout);
 $('modalClose').addEventListener('click', closeAuthModal);
 $('authModal').addEventListener('click', (e)=>{ if(e.target === $('authModal')) closeAuthModal(); });
-document.addEventListener('keydown', (e)=>{ if(e.key==='Escape' && $('authModal').classList.contains('open')) closeAuthModal(); });
+document.addEventListener('keydown', (e)=>{
+  if(e.key!=='Escape') return;
+  if($('confirmModal').classList.contains('open')) closeConfirmLogout();
+  else if($('authModal').classList.contains('open')) closeAuthModal();
+});
 
 /* ---- auth method tabs (email / phone / bsv) ---- */
 function setAuthMethod(m){
@@ -132,6 +152,13 @@ function setAuthMethod(m){
   $('emailField').style.display = m==='email' ? '' : 'none';
   $('phoneField').style.display = m==='phone' ? '' : 'none';
   $('bsvField').style.display   = m==='bsv'   ? '' : 'none';
+  // Disable (not just hide) the inactive inputs: browsers skip disabled
+  // fields when autofilling, so the saved email can no longer end up inside
+  // the frequent-flyer membership-number box.
+  $('loginEmail').disabled = m!=='email';
+  $('loginPhone').disabled = m!=='phone';
+  $('phoneCode').disabled  = m!=='phone';
+  $('loginCard').disabled  = m!=='bsv';
   setAuthStatus('');
 }
 document.querySelectorAll('#authTabs .chip').forEach(b=>{

@@ -43,8 +43,8 @@
   --topbar-bg:linear-gradient(90deg,#0e2a52,#1a4179);
   --topbar-text:#f4f6fa;
   --card-grad:linear-gradient(135deg,#f9fafc 0%,#e9eef6 45%,#d8e1ed 100%);
-  --tier-bg-a:rgba(185,151,91,.08);
-  --tier-bg-b:rgba(14,42,82,.06);
+  --tier-bg-a:rgba(185,151,91,.04);
+  --tier-bg-b:rgba(14,42,82,.03);
   --tier-bg-c:transparent;
 }
 
@@ -76,13 +76,16 @@
   --topbar-bg:linear-gradient(90deg,#101a2c,#16233a);
   --topbar-text:#e7ebf2;
   --card-grad:linear-gradient(135deg,#1d2531 0%,#283344 55%,#374153 100%);
-  --tier-bg-a:rgba(200,166,104,.08);
-  --tier-bg-b:rgba(80,130,200,.08);
+  --tier-bg-a:rgba(200,166,104,.04);
+  --tier-bg-b:rgba(80,130,200,.04);
   --tier-bg-c:transparent;
 }
 
 *{box-sizing:border-box;}
 html,body{margin:0;}
+/* Paint the root element too: rubber-band overscroll (iOS Safari et al.)
+   reveals the html background, which is UA-white unless set explicitly. */
+html{background:var(--bg-2);}
 body{
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   background:
@@ -95,12 +98,14 @@ body{
   -webkit-font-smoothing:antialiased;
   transition:background .25s,color .25s;
 }
-body.tier-register{--tier-bg-a:rgba(255,255,255,.18);--tier-bg-b:rgba(205,215,228,.12);--tier-bg-c:rgba(236,84,150,.035);}
-body.tier-silver{--tier-bg-a:rgba(255,255,255,.18);--tier-bg-b:rgba(203,213,226,.14);--tier-bg-c:rgba(236,84,150,.035);}
-body.tier-titanium{--tier-bg-a:rgba(151,162,176,.12);--tier-bg-b:rgba(112,124,141,.09);--tier-bg-c:rgba(236,84,150,.032);}
-body.tier-gold{--tier-bg-a:rgba(209,173,79,.11);--tier-bg-b:rgba(255,236,177,.075);--tier-bg-c:rgba(169,134,59,.045);}
-body.tier-platinum{--tier-bg-a:rgba(0,0,0,.045);--tier-bg-b:rgba(80,89,104,.07);--tier-bg-c:rgba(236,84,150,.03);}
-body.tier-million{--tier-bg-a:rgba(0,0,0,.045);--tier-bg-b:rgba(213,171,76,.085);--tier-bg-c:rgba(247,236,208,.04);}
+/* Tier-tinted page glow — kept deliberately subtle (roughly half the alpha
+   it used to run at) so the background reads as a hint, not a wash. */
+body.tier-register{--tier-bg-a:rgba(255,255,255,.09);--tier-bg-b:rgba(205,215,228,.06);--tier-bg-c:rgba(236,84,150,.018);}
+body.tier-silver{--tier-bg-a:rgba(255,255,255,.09);--tier-bg-b:rgba(203,213,226,.07);--tier-bg-c:rgba(236,84,150,.018);}
+body.tier-titanium{--tier-bg-a:rgba(151,162,176,.06);--tier-bg-b:rgba(112,124,141,.045);--tier-bg-c:rgba(236,84,150,.016);}
+body.tier-gold{--tier-bg-a:rgba(209,173,79,.055);--tier-bg-b:rgba(255,236,177,.04);--tier-bg-c:rgba(169,134,59,.022);}
+body.tier-platinum{--tier-bg-a:rgba(0,0,0,.022);--tier-bg-b:rgba(80,89,104,.035);--tier-bg-c:rgba(236,84,150,.015);}
+body.tier-million{--tier-bg-a:rgba(0,0,0,.022);--tier-bg-b:rgba(213,171,76,.042);--tier-bg-c:rgba(247,236,208,.02);}
 /* Generous bottom padding so dropdown panels near the fold always have
    room to open (and the page can scroll them fully into view). */
 .wrap{max-width:1120px;margin:0 auto;padding:0 20px 280px;}
@@ -116,17 +121,23 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.045);--tier-bg-b:rgba(213,171,76,.085)
   max-width:1120px;margin:0 auto;padding:0 20px;height:60px;
   display:flex;align-items:center;gap:22px;
 }
+/* On desktop .topbar-top dissolves so brand / tabs / actions share one flex
+   row; on mobile it becomes a real row of its own (see the media query). */
+.topbar-top{display:contents;}
+.topbar-actions{order:2;}
 /* The brand is a <button> that navigates home — reset button chrome. */
 .brand{
   display:flex;align-items:center;gap:11px;font-weight:700;font-size:16.5px;letter-spacing:.2px;white-space:nowrap;
   background:none;border:none;padding:0;color:inherit;font-family:inherit;text-align:left;cursor:pointer;
 }
 .brand .logo{
-  width:34px;height:34px;border-radius:50%;
-  background:radial-gradient(circle at 35% 30%,#d8b878,var(--gold-2));
-  display:flex;align-items:center;justify-content:center;font-size:17px;color:#fff;
+  width:34px;height:34px;border-radius:50%;flex:0 0 auto;
+  background:linear-gradient(135deg,#1c4078,#0b2148);
+  border:1px solid rgba(226,178,106,.5);
+  display:flex;align-items:center;justify-content:center;
   box-shadow:0 2px 8px rgba(0,0,0,.3);
 }
+.brand .logo svg{width:21px;height:21px;display:block;}
 .brand small{display:block;font-size:10px;font-weight:600;letter-spacing:1.6px;opacity:.65;text-transform:uppercase;}
 
 .nav-tabs{display:flex;gap:2px;height:100%;flex:1;}
@@ -139,10 +150,6 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.045);--tier-bg-b:rgba(213,171,76,.085)
 }
 .nav-tabs button:hover{opacity:.92;}
 .nav-tabs button.active{opacity:1;border-bottom-color:var(--gold);}
-.nav-tabs button.active::before{
-  content:"\2740";font-size:12px;line-height:1;color:var(--gold);
-  filter:drop-shadow(0 1px 1px rgba(0,0,0,.25));
-}
 
 .topbar-actions{display:flex;align-items:center;gap:10px;}
 .theme-btn{
@@ -462,6 +469,12 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.045);--tier-bg-b:rgba(213,171,76,.085)
 .ifield input:focus,.ifield select:focus{border-color:var(--primary);}
 .token-row{display:flex;gap:8px;}
 .token-row input{flex:1;}
+/* small confirmation dialog (sign-out) */
+.modal-sm{max-width:360px;}
+.confirm-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;}
+.confirm-actions .btn{min-width:96px;}
+.btn.danger{background:var(--red);border-color:var(--red);color:#fff;}
+.btn.danger:hover{background:#b32f3f;border-color:#b32f3f;color:#fff;}
 .btn{
   background:var(--panel);border:1px solid var(--border-2);color:var(--text);
   padding:10px 16px;border-radius:8px;font-size:13px;cursor:pointer;transition:.15s;font-weight:600;
@@ -593,14 +606,6 @@ details.debug[open] > summary::before{content:"▾ ";}
 .debug pre .jnum{color:#fbbf24;}
 .debug pre .jbool{color:#f472b6;}
 .debug pre .jnull{color:#94a3b8;font-style:italic;}
-.debug-actions{display:flex;gap:14px;flex-wrap:wrap;}
-.debug-action{flex:1;min-width:220px;display:flex;flex-direction:column;gap:6px;}
-.debug-action .btn{align-self:flex-start;}
-.debug-desc{margin:0;font-size:11.5px;line-height:1.5;color:var(--muted-2);}
-.debug-desc code{
-  background:var(--field);border:1px solid var(--border);border-radius:4px;
-  padding:1px 5px;font-size:11px;color:var(--muted);
-}
 
 /* ---- sync progress bar ---- */
 .sync-progress{margin-top:10px;}
@@ -730,8 +735,13 @@ details.debug[open] > summary::before{content:"▾ ";}
   content:"";position:absolute;right:-70px;top:-90px;width:280px;height:280px;border-radius:50%;
   background:radial-gradient(circle,rgba(255,255,255,.24),transparent 65%);pointer-events:none;
 }
+/* Watermark: the site lotus (same artwork as the header/favicon), masked so
+   it always tints with the card's own text color per tier. */
 .mcard::before{
-  content:"\2740";position:absolute;right:22px;bottom:14px;font-size:64px;opacity:.14;pointer-events:none;
+  content:"";position:absolute;right:16px;bottom:10px;width:94px;height:94px;opacity:.15;pointer-events:none;
+  background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='%23000'%3E%3Cpath d='M32,7C38,16.5,38,27,32,38.5C26,27,26,16.5,32,7Z'/%3E%3Cpath d='M14.5,13C24,16,30,24,31.4,36.5C21.5,32.5,15.5,24,14.5,13Z'/%3E%3Cpath d='M49.5,13C40,16,34,24,32.6,36.5C42.5,32.5,48.5,24,49.5,13Z'/%3E%3Cpath d='M5,31C13.5,28.5,24,31.5,30.2,40C20.5,43.5,10,40,5,31Z'/%3E%3Cpath d='M59,31C50.5,28.5,40,31.5,33.8,40C43.5,43.5,54,40,59,31Z'/%3E%3Cpath d='M13,47.5C22,42,42,42,51,47.5C42,53.5,22,53.5,13,47.5Z'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='%23000'%3E%3Cpath d='M32,7C38,16.5,38,27,32,38.5C26,27,26,16.5,32,7Z'/%3E%3Cpath d='M14.5,13C24,16,30,24,31.4,36.5C21.5,32.5,15.5,24,14.5,13Z'/%3E%3Cpath d='M49.5,13C40,16,34,24,32.6,36.5C42.5,32.5,48.5,24,49.5,13Z'/%3E%3Cpath d='M5,31C13.5,28.5,24,31.5,30.2,40C20.5,43.5,10,40,5,31Z'/%3E%3Cpath d='M59,31C50.5,28.5,40,31.5,33.8,40C43.5,43.5,54,40,59,31Z'/%3E%3Cpath d='M13,47.5C22,42,42,42,51,47.5C42,53.5,22,53.5,13,47.5Z'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;
 }
 .mcard.tier-register,.mcard.tier-silver{
   background:
@@ -996,6 +1006,53 @@ details.debug[open] > summary::before{content:"▾ ";}
 /* lists inside floating panels shrink with the panel's dynamic max-height */
 .dd-panel .ss-list,.dd-panel .alf-list,.dd-panel .pri-list{flex:1 1 auto;min-height:0;}
 
+/* ---- miles activity (transaction history) ---- */
+.txn-filters{display:flex;gap:6px;margin-bottom:12px;background:var(--field);border:1px solid var(--border);border-radius:10px;padding:4px;flex-wrap:wrap;}
+.txn-filters button{
+  flex:1;min-width:64px;border:none;background:transparent;color:var(--muted);font-size:12.5px;font-weight:650;
+  padding:8px 6px;border-radius:7px;cursor:pointer;transition:.15s;white-space:nowrap;
+}
+.txn-filters button.active{background:var(--panel);color:var(--text);box-shadow:var(--shadow-1);}
+.txn-filters button:not(.active):hover{color:var(--text);}
+.txn{
+  background:var(--panel);border:1px solid var(--border);border-radius:var(--radius-sm);
+  box-shadow:var(--shadow-1);margin-bottom:8px;overflow:hidden;transition:border-color .15s;
+}
+.txn:hover{border-color:var(--border-2);}
+.txn.open{border-color:var(--primary);}
+.txn-head{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer;}
+.txn-ico{
+  flex:0 0 auto;width:34px;height:34px;border-radius:50%;background:var(--primary-soft);
+  display:flex;align-items:center;justify-content:center;font-size:15px;
+}
+.txn-main{flex:1;min-width:0;}
+.txn-type{font-size:13.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.txn-sub{font-size:11.5px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.txn-miles{flex:0 0 auto;font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.2px;}
+.txn-miles.pos{color:var(--green);}
+.txn-miles.neg{color:var(--red);}
+.txn-head .caret{flex:0 0 auto;color:var(--muted-2);font-size:11px;transition:transform .15s;}
+.txn.open .txn-head .caret{transform:rotate(180deg);}
+.txn-detail{border-top:1px solid var(--border);padding:12px 15px;background:var(--panel-2);font-size:12.5px;}
+.txn-detail .drow{display:flex;justify-content:space-between;gap:10px;padding:4px 0;}
+.txn-detail .drow .k{color:var(--muted);flex:0 0 auto;}
+.txn-detail .drow .v{font-weight:650;text-align:right;overflow-wrap:anywhere;}
+.txn-detail .loading{color:var(--muted);padding:4px 0;}
+.txn-more{
+  width:100%;margin-top:6px;background:transparent;border:1px dashed var(--border-2);color:var(--muted);
+  font-size:12.5px;font-weight:650;padding:10px;border-radius:10px;cursor:pointer;transition:.15s;
+}
+.txn-more:hover{color:var(--primary-2);border-color:var(--primary);}
+.txn-note{font-size:11.5px;color:var(--muted-2);margin:10px 2px 0;}
+
+/* ---- site footer ---- */
+.site-footer{
+  max-width:1120px;margin:0 auto;padding:20px 20px 30px;border-top:1px solid var(--border);
+  color:var(--muted-2);font-size:11.5px;line-height:1.65;text-align:center;
+}
+.site-footer p{margin:0 0 6px;}
+.site-footer b{color:var(--muted);}
+
 /* ---- responsive ---- */
 @media(max-width:960px){
   .member-layout{grid-template-columns:1fr;}
@@ -1004,23 +1061,24 @@ details.debug[open] > summary::before{content:"▾ ";}
   .info-grid{grid-template-columns:1fr;}
 }
 @media(max-width:780px){
-  /* Two-row header: row 1 = brand (left) + account pill / sign out (right),
-     row 2 = tabs on their own full-width, horizontally-scrollable line so
-     they never share space with the account controls. */
-  .topbar-inner{height:auto;flex-wrap:wrap;padding:10px 14px 0;gap:8px 10px;}
-  /* flex-basis:auto here — the base rules' flex:1 (basis 0) would let these
-     shrink to nothing / stay on the first line instead of wrapping. */
-  .brand{flex:0 1 auto;min-width:0;font-size:13.5px;gap:7px;}
-  .brand .logo{width:26px;height:26px;font-size:13px;}
+  /* Two-row header. Row 1 (.topbar-top) = brand on the left, theme / account
+     pill / sign out filling the space to the right of the logo. Row 2 = tabs
+     on their own full-width, horizontally-scrollable line. Block layout (not
+     flex-wrap) so the rows can never collapse into each other. */
+  .topbar-inner{display:block;height:auto;padding:0;}
+  .topbar-top{display:flex;align-items:center;gap:8px;padding:9px 12px 7px;}
+  .brand{flex:0 1 auto;min-width:0;font-size:13.5px;gap:7px;overflow:hidden;}
+  .brand .logo{width:27px;height:27px;}
+  .brand .logo svg{width:17px;height:17px;}
   .brand small{display:none;}
   .topbar-actions{margin-left:auto;gap:6px;flex-shrink:1;min-width:0;}
   .theme-btn{width:28px;height:28px;font-size:12px;flex-shrink:0;}
-  .conn-pill{padding:5px 8px;font-size:11px;gap:5px;min-width:0;}
-  #connText{max-width:80px;overflow:hidden;text-overflow:ellipsis;}
+  .conn-pill{padding:5px 8px;font-size:11px;gap:5px;min-width:0;flex-shrink:1;}
+  #connText{max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .logout-pill{padding:5px 8px;font-size:11px;flex-shrink:0;}
-  .nav-tabs{order:3;flex:0 0 100%;width:100%;overflow-x:auto;height:auto;scrollbar-width:none;}
+  .nav-tabs{display:flex;width:100%;overflow-x:auto;height:auto;scrollbar-width:none;padding:0 6px;}
   .nav-tabs::-webkit-scrollbar{display:none;}
-  .nav-tabs button{padding:11px 12px;white-space:nowrap;height:auto;}
+  .nav-tabs button{padding:11px 12px;white-space:nowrap;height:auto;flex:0 0 auto;}
   .fields{flex-direction:column;}
   .fields > :first-child{border-radius:10px 10px 0 0;}
   .swap{transform:rotate(90deg);margin:-6px auto;}

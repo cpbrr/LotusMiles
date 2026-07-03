@@ -571,16 +571,175 @@ function renderBookingDetail(resv, bag){
   return html || '<div class="loading">No details available.</div>';
 }
 
+/* ==========================================================================
+   Miles activity (transaction history)
+   One list call per group (E = earn, B = burn) when the tab is first opened
+   — both are cached server-side for a few minutes — merged into a single
+   date-sorted list. Only the first 5 rows render, with "Show more" paging
+   through the already-fetched data (no extra API calls). Qualifying miles
+   live behind a separate per-transaction detail API, so those are fetched
+   lazily, one call per row, only when a row is expanded.
+   ========================================================================== */
+
+const TXN_PAGE_SIZE = 5;
+let txnState = { loaded:false, loading:false, items:[], shown:TXN_PAGE_SIZE, filter:'all' };
+
+// flight = miles earned by flying (Airline Issuance); promo = every other
+// earn transaction (mini-games, partners, OMC awards…); spent = redemptions.
+function txnKind(t){
+  if(String(t.transactionGroupCode).toUpperCase()==='B') return 'spent';
+  if(String(t.typeCode).toUpperCase()==='AI' || /airline/i.test(String(t.type||''))) return 'flight';
+  return 'promo';
+}
+const TXN_FILTERS = [
+  { id:'all',    label:'All' },
+  { id:'flight', label:'Flights' },
+  { id:'promo',  label:'Promotions' },
+  { id:'spent',  label:'Spent' },
+];
+const TXN_ICONS = { flight:'✈️', promo:'🎁', spent:'💸' };
+
+async function initTransactionsTab(forceRefresh){
+  if(txnState.loading) return;
+  if(txnState.loaded && !forceRefresh) return;
+  txnState.loading = true;
+  const box = $('memberActivity');
+  box.innerHTML = '<div class="skel" style="height:44px;margin-bottom:10px;"></div>'+
+    '<div class="skel" style="height:64px;margin-bottom:8px;"></div>'.repeat(5);
+  const q = forceRefresh ? '&refresh=1' : '';
+  try{
+    const [earn, burn] = await Promise.all([
+      fetchMemberJson('/api/member/transactions?group=E&maxResults=50'+q),
+      fetchMemberJson('/api/member/transactions?group=B&maxResults=50'+q),
+    ]);
+    const items = [...(earn.data||[]), ...(burn.data||[])];
+    // activityDate is "YYYY-MM-DD HH:MM:SS", so a string sort is a date sort.
+    items.sort((a,b)=>String(b.activityDate||'').localeCompare(String(a.activityDate||'')));
+    txnState.items = items;
+    txnState.loaded = true;
+    txnState.shown = TXN_PAGE_SIZE;
+    renderTransactions();
+  }catch(e){
+    if(e instanceof AuthExpiredError){ setConn(false); showMemberSignin(); return; }
+    box.innerHTML = `<div class="empty-row">Could not load miles activity: ${escapeHtml(e.message||'unknown error')}</div>`;
+  }finally{
+    txnState.loading = false;
+  }
+}
+
+function txnFiltered(){
+  if(txnState.filter==='all') return txnState.items;
+  return txnState.items.filter(t=>txnKind(t)===txnState.filter);
+}
+
+function renderTransactions(){
+  const box = $('memberActivity');
+  const list = txnFiltered();
+  const visible = list.slice(0, txnState.shown);
+
+  const chips = `<div class="txn-filters" id="txnFilters">${TXN_FILTERS.map(f=>
+    `<button type="button" data-filter="${f.id}" class="${txnState.filter===f.id?'active':''}">${f.label}</button>`
+  ).join('')}</div>`;
+
+  const rows = visible.length ? visible.map(t=>{
+    const kind = txnKind(t);
+    const miles = Number(t.bonusMiles)||0;
+    const date = prettyDate(String(t.activityDate||'').slice(0,10));
+    const comment = (t.comment && t.comment!=='VN') ? ` · ${escapeHtml(String(t.comment).slice(0,60))}` : '';
+    return `
+      <div class="txn" data-id="${escapeHtml(String(t.id))}" data-kind="${kind}">
+        <div class="txn-head">
+          <span class="txn-ico">${TXN_ICONS[kind]}</span>
+          <div class="txn-main">
+            <div class="txn-type">${escapeHtml(t.type||t.transactionGroupName||'Transaction')}</div>
+            <div class="txn-sub">${date} · ${escapeHtml(t.statusName||'')}${comment}</div>
+          </div>
+          <span class="txn-miles ${miles<0?'neg':'pos'}">${miles<0?'−':'+'}${fmtNum(Math.abs(miles))}</span>
+          <span class="caret">▾</span>
+        </div>
+        <div class="txn-detail" style="display:none;"></div>
+      </div>`;
+  }).join('') : '<div class="empty-row">No transactions in this category yet.</div>';
+
+  const more = list.length > txnState.shown
+    ? `<button class="txn-more" id="txnMoreBtn" type="button">Show ${Math.min(TXN_PAGE_SIZE, list.length-txnState.shown)} more (${list.length-txnState.shown} remaining)</button>`
+    : '';
+
+  box.innerHTML = chips + rows + more +
+    '<div class="txn-note">Tap a flight transaction to load its qualifying miles &amp; segments. Showing the latest 50 earn + 50 burn transactions.</div>';
+
+  $('txnFilters').querySelectorAll('button').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      txnState.filter = b.dataset.filter;
+      txnState.shown = TXN_PAGE_SIZE;
+      renderTransactions();
+    });
+  });
+  const moreBtn = $('txnMoreBtn');
+  if(moreBtn) moreBtn.addEventListener('click', ()=>{
+    txnState.shown += TXN_PAGE_SIZE;
+    renderTransactions();
+  });
+  box.querySelectorAll('.txn').forEach(row=>{
+    row.querySelector('.txn-head').addEventListener('click', ()=>toggleTxnDetail(row));
+  });
+}
+
+async function toggleTxnDetail(row){
+  const detail = row.querySelector('.txn-detail');
+  const isOpen = detail.style.display !== 'none';
+  if(isOpen){ detail.style.display='none'; row.classList.remove('open'); return; }
+  detail.style.display='';
+  row.classList.add('open');
+  if(detail.dataset.loaded) return;
+
+  detail.innerHTML = '<div class="loading">Loading transaction details…</div>';
+  try{
+    const j = await fetchMemberJson(`/api/member/transactions/${encodeURIComponent(row.dataset.id)}`);
+    detail.innerHTML = renderTxnDetail(j.data||{});
+    detail.dataset.loaded = '1';
+  }catch(e){
+    if(e instanceof AuthExpiredError){ setConn(false); showMemberSignin(); return; }
+    detail.innerHTML = `<div class="loading">Could not load details: ${escapeHtml(e.message||'unknown error')}</div>`;
+  }
+}
+
+function renderTxnDetail(d){
+  const a = d.airlineTransaction || {};
+  let html = '';
+  if(a.itinerary || a.flightNumber || a.qualifyingMiles!=null){
+    if(a.itinerary)  html += drow('Itinerary', escapeHtml(a.itinerary));
+    if(a.flightNumber) html += drow('Flight', `VN ${escapeHtml(String(a.flightNumber))}`);
+    if(a.cabinClass || a.bookingClass)
+      html += drow('Cabin / class', `${escapeHtml(a.cabinClass||'')}${a.bookingClass?` (${escapeHtml(a.bookingClass)})`:''}`);
+    if(a.qualifyingMiles!=null) html += drow('Qualifying miles', `<b>${fmtNum(a.qualifyingMiles)}</b>`);
+    if(a.qualifyingSegments!=null) html += drow('Qualifying segments', fmtNum(a.qualifyingSegments));
+    if(a.ticketNo) html += drow('Ticket no.', escapeHtml(String(a.ticketNo)));
+  }
+  html += drow('Reward miles', fmtNum(d.bonusMiles));
+  html += drow('Date', prettyDate(String(d.activityDate||'').slice(0,10)));
+  if(d.statusName) html += drow('Status', escapeHtml(d.statusName));
+  if(d.comment) html += drow('Note', escapeHtml(d.comment));
+  if(d.reference) html += drow('Reference', escapeHtml(String(d.reference)));
+  return html || '<div class="loading">No extra details for this transaction.</div>';
+}
+
 /* ---- wiring ---- */
 $('memberSigninBtn').addEventListener('click', ()=>openAuthModal('member'));
-$('memberRefreshBtn').addEventListener('click', ()=>initMemberTab(true));
+$('memberRefreshBtn').addEventListener('click', ()=>{
+  initMemberTab(true);
+  if(txnState.loaded) initTransactionsTab(true);
+});
 
 document.querySelectorAll('#memberTabs button').forEach(b=>{
   b.addEventListener('click', ()=>{
     document.querySelectorAll('#memberTabs button').forEach(x=>x.classList.toggle('active',x===b));
     const t=b.dataset.mtab;
     $('memberOverview').style.display = t==='overview' ? '' : 'none';
+    $('memberActivity').style.display = t==='activity' ? '' : 'none';
     $('memberProfile').style.display  = t==='profile'  ? '' : 'none';
+    // Lazy: the two list calls only happen the first time the tab is opened.
+    if(t==='activity' && token()) initTransactionsTab();
   });
 });
 
@@ -588,5 +747,11 @@ document.querySelectorAll('#memberTabs button').forEach(b=>{
 // the page is ready the next time it's shown — and immediately if visible.
 onAuthChanged(()=>{
   memberLoaded = false;
-  if($('tabMember').style.display !== 'none') initMemberTab();
+  txnState = { loaded:false, loading:false, items:[], shown:TXN_PAGE_SIZE, filter:'all' };
+  $('memberActivity').innerHTML='';
+  if($('tabMember').style.display !== 'none'){
+    initMemberTab();
+    const activeTab = document.querySelector('#memberTabs button.active');
+    if(token() && activeTab && activeTab.dataset.mtab==='activity') initTransactionsTab();
+  }
 });
