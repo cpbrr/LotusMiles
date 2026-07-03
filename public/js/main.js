@@ -17,6 +17,9 @@ document.querySelectorAll('#topTabs button').forEach(b=>{
   b.addEventListener('click', ()=>showTab(b.dataset.tab));
 });
 
+// Brand acts as a home button: back to the default (My Lotusmiles) tab.
+$('brandHome').addEventListener('click', ()=>{ showTab('member'); window.scrollTo({top:0}); });
+
 /* ---- theme ---- */
 initTheme();
 $('themeBtn').addEventListener('click', toggleTheme);

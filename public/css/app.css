@@ -116,7 +116,11 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.045);--tier-bg-b:rgba(213,171,76,.085)
   max-width:1120px;margin:0 auto;padding:0 20px;height:60px;
   display:flex;align-items:center;gap:22px;
 }
-.brand{display:flex;align-items:center;gap:11px;font-weight:700;font-size:16.5px;letter-spacing:.2px;white-space:nowrap;}
+/* The brand is a <button> that navigates home — reset button chrome. */
+.brand{
+  display:flex;align-items:center;gap:11px;font-weight:700;font-size:16.5px;letter-spacing:.2px;white-space:nowrap;
+  background:none;border:none;padding:0;color:inherit;font-family:inherit;text-align:left;cursor:pointer;
+}
 .brand .logo{
   width:34px;height:34px;border-radius:50%;
   background:radial-gradient(circle at 35% 30%,#d8b878,var(--gold-2));
@@ -567,6 +571,12 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.045);--tier-bg-b:rgba(213,171,76,.085)
 }
 
 /* ---- debug ---- */
+/* Developer tools are hidden unless the server confirms the signed-in
+   account is the deployment owner (body.is-admin, set by refreshAdminStatus
+   in auth.js). Cosmetic only — the dev API endpoints enforce the same check
+   server-side. */
+details.debug{display:none;}
+body.is-admin details.debug{display:block;}
 details.debug{margin-top:30px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--panel);box-shadow:var(--shadow-1);}
 details.debug > summary{cursor:pointer;color:var(--muted);font-size:13px;padding:14px 16px;list-style:none;}
 details.debug > summary::-webkit-details-marker{display:none;}
@@ -994,9 +1004,23 @@ details.debug[open] > summary::before{content:"▾ ";}
   .info-grid{grid-template-columns:1fr;}
 }
 @media(max-width:780px){
-  .topbar-inner{height:auto;flex-wrap:wrap;padding:10px 14px;gap:10px;}
-  .nav-tabs{order:3;width:100%;overflow-x:auto;}
-  .nav-tabs button{padding:10px 12px;white-space:nowrap;}
+  /* Two-row header: row 1 = brand (left) + account pill / sign out (right),
+     row 2 = tabs on their own full-width, horizontally-scrollable line so
+     they never share space with the account controls. */
+  .topbar-inner{height:auto;flex-wrap:wrap;padding:10px 14px 0;gap:8px 10px;}
+  /* flex-basis:auto here — the base rules' flex:1 (basis 0) would let these
+     shrink to nothing / stay on the first line instead of wrapping. */
+  .brand{flex:0 1 auto;min-width:0;font-size:13.5px;gap:7px;}
+  .brand .logo{width:26px;height:26px;font-size:13px;}
+  .brand small{display:none;}
+  .topbar-actions{margin-left:auto;gap:6px;flex-shrink:1;min-width:0;}
+  .theme-btn{width:28px;height:28px;font-size:12px;flex-shrink:0;}
+  .conn-pill{padding:5px 8px;font-size:11px;gap:5px;min-width:0;}
+  #connText{max-width:80px;overflow:hidden;text-overflow:ellipsis;}
+  .logout-pill{padding:5px 8px;font-size:11px;flex-shrink:0;}
+  .nav-tabs{order:3;flex:0 0 100%;width:100%;overflow-x:auto;height:auto;scrollbar-width:none;}
+  .nav-tabs::-webkit-scrollbar{display:none;}
+  .nav-tabs button{padding:11px 12px;white-space:nowrap;height:auto;}
   .fields{flex-direction:column;}
   .fields > :first-child{border-radius:10px 10px 0 0;}
   .swap{transform:rotate(90deg);margin:-6px auto;}

@@ -233,7 +233,7 @@ $('mSyncBtn').addEventListener('click', async ()=>{
   setMCacheWarning('');
   const progress=startProgressPoll('/api/mileage/sync-progress',{wrap:'mSyncProgress',fill:'mSyncProgressFill',label:'mSyncProgressLabel',pct:'mSyncProgressPct'});
   try{
-    const r=await fetch('/api/mileage/sync',{method:'POST'});
+    const r=await fetch('/api/mileage/sync',{method:'POST',headers:{'X-Auth-Token':token()}});
     const text=await r.text(); renderDebugJson($('mDebugRes'), text);
     let s; try{s=JSON.parse(text);}catch{s={};}
     if(!r.ok||s.success===false){ $('mCacheStatus').textContent='Sync failed.'; setMCacheWarning(s.message||`Sync failed (HTTP ${r.status}).`); }
@@ -250,7 +250,7 @@ $('mSyncBtn').addEventListener('click', async ()=>{
 $('mResetBtn').addEventListener('click', async ()=>{
   $('mResetBtn').disabled=true;
   try{
-    const r=await fetch('/api/mileage/reset-cache',{method:'POST'});
+    const r=await fetch('/api/mileage/reset-cache',{method:'POST',headers:{'X-Auth-Token':token()}});
     renderDebugJson($('mDebugRes'), await r.text());
     await loadMileageCacheStatus();
     setSelectOptions($('mBookingClass'),'<option value="">Select fare group</option>',true);

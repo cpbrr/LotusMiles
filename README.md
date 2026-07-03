@@ -75,6 +75,17 @@ no build command). Everything is zero-config:
   a *global* limit that holds across every serverless instance, add a free
   Upstash Redis and set its env vars — see below. (WAF rate-limit rules are
   an alternative but require a Pro plan.)
+- **Developer tools (`ADMIN_MEMBER_ID` env var):** the sync / reset-cache
+  developer tools are owner-only in production. Set `ADMIN_MEMBER_ID` to
+  your Lotusmiles membership number (digits; spaces are ignored) in
+  *Settings → Environment Variables*. The dev endpoints then only accept a
+  bearer token whose Vietnam Airlines account-summary membership number
+  matches — enforced server-side on every call, so hiding the UI is just
+  cosmetics on top. The number itself is an identifier, not a secret (it's
+  printed on boarding passes); the real credential is your VNA password,
+  which is what an attacker would need to produce a matching token. If the
+  var is unset on Vercel, the dev tools are disabled for everyone (fail
+  closed); locally they stay open.
 
 ### Global rate limiting with Upstash Redis (optional, free tier)
 
@@ -137,9 +148,10 @@ python -m unittest discover tests
 
 ## First-time setup
 
-1. Sign in (top-right pill) with your Vietnam Airlines account or a pasted
-   bearer token.
+1. Sign in (top-right pill) with your Vietnam Airlines account (email, phone
+   number, or membership number + password).
 2. The repo ships with pre-synced route and mileage caches. To refresh them,
-   open *Award Search → Developer tools → Sync route data* (and the mileage
+   sign in as the configured admin (see `ADMIN_MEMBER_ID` above) and open
+   *Award Search → Developer tools → Sync route data* (and the mileage
    calculator's sync button); on Vercel the refresh is ephemeral — commit
    locally-synced `data/*.json` to make it durable.

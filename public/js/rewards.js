@@ -760,7 +760,7 @@ $('syncRoutesBtn').addEventListener('click', async ()=>{
 });
 $('resetCacheBtn').addEventListener('click', async ()=>{
   $('resetCacheBtn').disabled=true;
-  try{ const r=await fetch('/api/reset-cache',{method:'POST'}); renderDebugJson($('debugRes'), await r.text()); await loadRoutesCache(); applyMode(); }
+  try{ const r=await fetch('/api/reset-cache',{method:'POST',headers:{'X-Auth-Token':token()}}); renderDebugJson($('debugRes'), await r.text()); await loadRoutesCache(); applyMode(); }
   catch(e){ setCacheWarning('Network error clearing cache: '+e.message); }
   finally{ $('resetCacheBtn').disabled=false; }
 });

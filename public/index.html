@@ -21,10 +21,10 @@
 
 <header class="topbar">
   <div class="topbar-inner">
-    <div class="brand">
+    <button class="brand" id="brandHome" type="button" title="Home">
       <span class="logo">❀</span>
       <span>Lotusmiles Hub<small>Vietnam Airlines</small></span>
-    </div>
+    </button>
     <nav class="nav-tabs" id="topTabs">
       <button data-tab="member" class="active" type="button">My Lotusmiles</button>
       <button data-tab="rewards" type="button">Award Search</button>
@@ -327,7 +327,6 @@
       <button class="chip sel" data-method="email" type="button">Email</button>
       <button class="chip" data-method="phone" type="button">Phone number</button>
       <button class="chip" data-method="bsv" type="button">Frequent flyer</button>
-      <button class="chip" data-method="token" type="button">Token</button>
     </div>
 
     <!-- credential login (email / phone / frequent flyer) -->
@@ -358,20 +357,7 @@
         <input id="loginPass" type="password" autocomplete="current-password" placeholder="Password">
       </div>
       <button class="btn primary mt6" id="loginBtn" type="button" style="width:100%;">Sign in</button>
-      <div class="muted mt6">Sent to the local proxy for this one request — never saved to disk.</div>
-    </div>
-
-    <!-- bearer token -->
-    <div id="tokenForm" style="display:none;">
-      <div class="ifield">
-        <label>Bearer token</label>
-        <div class="token-row">
-          <input id="token" type="password" placeholder="Paste your current bearer token">
-          <button class="btn" id="toggleToken" type="button">Show</button>
-        </div>
-      </div>
-      <button class="btn primary mt6" id="useTokenBtn" type="button" style="width:100%;">Use token</button>
-      <div class="muted mt6">Lives only in this browser tab. Re-paste if it expires or you reload.</div>
+      <div class="muted mt6">Forwarded to Vietnam Airlines for this one request — never saved to disk.</div>
     </div>
 
     <div id="authStatus" class="status"></div>

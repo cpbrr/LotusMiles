@@ -38,6 +38,7 @@ strict):
 
 import datetime
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -329,6 +330,76 @@ def login_rate_limited(client_ip, now=None):
     if count is not None:
         return count > LOGIN_RATE_LIMIT
     return _login_rate_limited_local(client_ip, now=now)
+
+
+# ---------- admin gating (developer tools) ----------
+#
+# The developer tools (route/mileage sync, cache reset) must not be open to
+# every visitor of a public deployment. They are gated to the deployment
+# owner: set ADMIN_MEMBER_ID to your Lotusmiles membership number (digits,
+# spaces ignored) in the Vercel environment. Dev endpoints then require a
+# bearer token whose account-summary membership number matches — i.e. an
+# attacker would have to actually sign in to Vietnam Airlines AS the owner.
+#
+# The check is enforced HERE, server-side, on every dev endpoint. Hiding the
+# dev-tools UI client-side is purely cosmetic (anyone can curl the API), and
+# the membership number itself is treated as an identifier, not a secret —
+# it appears on boarding passes. The secret is the owner's VNA password,
+# which is what producing a matching bearer token requires.
+#
+# Unset: locally the tools stay open (personal dev machine); on a Vercel
+# deployment they are disabled entirely (fail closed).
+
+ADMIN_MEMBER_ID = re.sub(r"\D", "", os.environ.get("ADMIN_MEMBER_ID", ""))
+
+
+def _find_any_key(obj, keys):
+    """Depth-first search for the first non-empty value under any of `keys`
+    (checked in order at each dict level). Unlike _find_key this accepts
+    non-string values (membership numbers sometimes arrive as integers)."""
+    if isinstance(obj, dict):
+        for key in keys:
+            v = obj.get(key)
+            if v is not None and str(v).strip():
+                return str(v).strip()
+        for v in obj.values():
+            r = _find_any_key(v, keys)
+            if r:
+                return r
+    elif isinstance(obj, list):
+        for item in obj:
+            r = _find_any_key(item, keys)
+            if r:
+                return r
+    return None
+
+
+def _member_id_from_summary(parsed):
+    """Extract the membership number from an account-summary response,
+    normalized to digits. Field names mirror what the member page reads
+    (summary.identifierNo / profile.mainIdentifier)."""
+    raw = _find_any_key(parsed, ["identifierNo", "mainIdentifier", "membershipNumber"])
+    return re.sub(r"\D", "", raw) if raw else ""
+
+
+def is_admin_token(token):
+    """True if this bearer token belongs to the configured admin account.
+    Reuses the member-summary cache, so repeated dev-tool calls within the
+    TTL don't re-hit the upstream API."""
+    if not ADMIN_MEMBER_ID:
+        # No admin configured: open locally, fail closed on Vercel.
+        return not IS_VERCEL
+    status, body = cached_upstream_get(
+        _member_cache_key(token, "summary"), MEMBER_CACHE_TTL_SECONDS,
+        ACCOUNT_SUMMARY_URL, token=token, extra_headers={"lang": "en"})
+    if status != 200:
+        return False
+    try:
+        parsed = json.loads(body)
+    except Exception:
+        return False
+    member_id = _member_id_from_summary(parsed)
+    return bool(member_id) and hmac.compare_digest(member_id, ADMIN_MEMBER_ID)
 
 
 # ---------- security headers ----------
@@ -1181,6 +1252,17 @@ class ApiHandler(BaseHTTPRequestHandler):
             return None
         return token
 
+    def _require_admin(self):
+        """Valid token AND admin account — the server-side gate for the
+        developer tools (sync / cache reset). See the admin section above."""
+        token = self._require_token()
+        if not token:
+            return None
+        if not is_admin_token(token):
+            self._send_error_msg(403, "Developer tools are restricted to the deployment owner.")
+            return None
+        return token
+
     def _read_json_body(self):
         try:
             length = int(self.headers.get("Content-Length", 0) or 0)
@@ -1275,6 +1357,14 @@ class ApiHandler(BaseHTTPRequestHandler):
 
         if path == "/api/sync-progress":
             self._send_obj(200, ROUTE_SYNC_PROGRESS)
+            return
+
+        # ---- admin (developer tools visibility) ----
+        if path == "/api/admin/check":
+            token = self._require_token()
+            if not token:
+                return
+            self._send_obj(200, {"success": True, "admin": is_admin_token(token)})
             return
 
         # ---- member (frequent flyer) ----
@@ -1426,8 +1516,8 @@ class ApiHandler(BaseHTTPRequestHandler):
         if path == "/api/sync-routes":
             # On-demand job: loop through every SkyTeam airline, fetch its
             # routes, and merge into the routes cache. The search UI itself
-            # always reads from the cache.
-            token = self._require_token()
+            # always reads from the cache. Admin-only (developer tool).
+            token = self._require_admin()
             if not token:
                 return
             if ROUTE_SYNC_PROGRESS["running"]:
@@ -1442,6 +1532,8 @@ class ApiHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/reset-cache":
+            if not self._require_admin():
+                return
             try:
                 _remove_runtime_file(ROUTES_CACHE_FILENAME)
                 self._send_obj(200, {"success": True, "message": "Route cache cleared."})
@@ -1449,9 +1541,12 @@ class ApiHandler(BaseHTTPRequestHandler):
                 self._send_obj(500, {"success": False, "error": True, "message": "Could not clear the route cache."})
             return
 
-        # ---- mileage calculator (public, no token) ----
+        # ---- mileage calculator (estimate is public; sync/reset are
+        # developer tools, admin-only) ----
 
         if path == "/api/mileage/sync":
+            if not self._require_admin():
+                return
             if MILEAGE_SYNC_PROGRESS["running"]:
                 self._send_obj(409, {"success": False, "message": "A mileage sync is already running."})
                 return
@@ -1464,6 +1559,8 @@ class ApiHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/mileage/reset-cache":
+            if not self._require_admin():
+                return
             try:
                 _remove_runtime_file(MILEAGE_CACHE_FILENAME)
                 self._send_obj(200, {"success": True, "message": "Mileage cache cleared."})

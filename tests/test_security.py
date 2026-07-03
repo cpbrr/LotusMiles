@@ -275,6 +275,60 @@ class TestRouteResolution(unittest.TestCase):
         self.assertTrue(path.startswith("/api/"))
 
 
+class TestAdminGating(unittest.TestCase):
+    """Developer tools are owner-only: the server compares the signed-in
+    account's membership number against ADMIN_MEMBER_ID."""
+
+    SUMMARY = {"data": {"identifierNo": "1234 5678 90", "tier": "GOLD"}}
+
+    def setUp(self):
+        self._orig_admin = api.ADMIN_MEMBER_ID
+        self._orig_vercel = api.IS_VERCEL
+        self._orig_fetch = api.cached_upstream_get
+
+    def tearDown(self):
+        api.ADMIN_MEMBER_ID = self._orig_admin
+        api.IS_VERCEL = self._orig_vercel
+        api.cached_upstream_get = self._orig_fetch
+
+    def _stub_summary(self, obj, status=200):
+        import json as _json
+        api.cached_upstream_get = lambda *a, **k: (status, _json.dumps(obj))
+
+    def test_member_id_extraction_normalizes_digits(self):
+        self.assertEqual(api._member_id_from_summary(self.SUMMARY), "1234567890")
+
+    def test_matching_member_is_admin(self):
+        api.ADMIN_MEMBER_ID = "1234567890"
+        self._stub_summary(self.SUMMARY)
+        self.assertTrue(api.is_admin_token("x" * 32))
+
+    def test_other_member_is_not_admin(self):
+        api.ADMIN_MEMBER_ID = "1234567890"
+        self._stub_summary({"data": {"identifierNo": "9999 0000 11"}})
+        self.assertFalse(api.is_admin_token("x" * 32))
+
+    def test_upstream_failure_is_not_admin(self):
+        api.ADMIN_MEMBER_ID = "1234567890"
+        self._stub_summary({}, status=401)
+        self.assertFalse(api.is_admin_token("x" * 32))
+
+    def test_unset_fails_closed_on_vercel(self):
+        api.ADMIN_MEMBER_ID = ""
+        api.IS_VERCEL = True
+        self.assertFalse(api.is_admin_token("x" * 32))
+
+    def test_unset_stays_open_locally(self):
+        api.ADMIN_MEMBER_ID = ""
+        api.IS_VERCEL = False
+        self.assertTrue(api.is_admin_token("x" * 32))
+
+    def test_summary_without_member_id_is_not_admin(self):
+        api.ADMIN_MEMBER_ID = "1234567890"
+        self._stub_summary({"data": {"tier": "GOLD"}})
+        self.assertFalse(api.is_admin_token("x" * 32))
+
+
 class TestSecurityHeaders(unittest.TestCase):
     def test_api_responses_are_never_cacheable(self):
         self.assertEqual(api.API_SECURITY_HEADERS.get("Cache-Control"), "no-store")
