@@ -380,5 +380,13 @@
 <script src="/js/mileage.js"></script>
 <script src="/js/member.js"></script>
 <script src="/js/main.js"></script>
+
+<!-- Vercel Speed Insights (Web Vitals). Framework-agnostic script — this is a
+     static site, not Next.js, so the @vercel/speed-insights/next component
+     does not apply. Served same-origin under /_vercel/ by the platform when
+     Speed Insights is enabled, so it satisfies the strict CSP (script-src
+     'self', connect-src 'self') with no inline bootstrap. On localhost the
+     path 404s and the defer script no-ops harmlessly. -->
+<script defer src="/_vercel/speed-insights/script.js"></script>
 </body>
 </html>
