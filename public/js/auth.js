@@ -5,7 +5,7 @@
    ========================================================================== */
 
 let sessionToken = '';
-let authMethod = 'email'; // email | phone | bsv
+let authMethod = 'email'; // email | phone | bsv | token
 let connectedMemberNumber = '';
 function token(){ return sessionToken; }
 
@@ -145,13 +145,17 @@ document.addEventListener('keydown', (e)=>{
   else if($('authModal').classList.contains('open')) closeAuthModal();
 });
 
-/* ---- auth method tabs (email / phone / bsv) ---- */
+/* ---- auth method tabs (email / phone / bsv / token) ---- */
 function setAuthMethod(m){
   authMethod = m;
   document.querySelectorAll('#authTabs .chip').forEach(c=>c.classList.toggle('sel', c.dataset.method===m));
-  $('emailField').style.display = m==='email' ? '' : 'none';
-  $('phoneField').style.display = m==='phone' ? '' : 'none';
-  $('bsvField').style.display   = m==='bsv'   ? '' : 'none';
+  $('emailField').style.display    = m==='email' ? '' : 'none';
+  $('phoneField').style.display    = m==='phone' ? '' : 'none';
+  $('bsvField').style.display      = m==='bsv'   ? '' : 'none';
+  $('tokenField').style.display    = m==='token' ? '' : 'none';
+  // Bearer-token sign-in skips /api/login entirely, so there's no password
+  // to collect for it.
+  $('passwordField').style.display = m==='token' ? 'none' : '';
   // Disable (not just hide) the inactive inputs: browsers skip disabled
   // fields when autofilling, so the saved email can no longer end up inside
   // the frequent-flyer membership-number box.
@@ -159,6 +163,12 @@ function setAuthMethod(m){
   $('loginPhone').disabled = m!=='phone';
   $('phoneCode').disabled  = m!=='phone';
   $('loginCard').disabled  = m!=='bsv';
+  $('loginPass').disabled  = m==='token';
+  $('loginToken').disabled = m!=='token';
+  $('loginBtn').textContent = m==='token' ? 'Sign in with token' : 'Sign in';
+  $('loginNote').textContent = m==='token'
+    ? "Used only in this tab's memory, exactly like a password sign-in — never sent anywhere but Vietnam Airlines' API, never stored."
+    : 'Forwarded to Vietnam Airlines for this one request — never saved to disk.';
   setAuthStatus('');
 }
 document.querySelectorAll('#authTabs .chip').forEach(b=>{
@@ -184,7 +194,28 @@ const COUNTRY_CODES = [
   });
 })();
 
+// Bearer-token sign-in: no /api/login round trip — the pasted token is used
+// directly, exactly like the one email/phone/bsv sign-in produces. A quick
+// probe call confirms it's actually accepted before closing the modal, so a
+// stale/garbage token gets a clear error instead of a silent later failure.
+async function signInWithToken(){
+  const tok = $('loginToken').value.trim();
+  if(!tok){ setAuthStatus('Paste a bearer token first.','error'); return; }
+  setAuthStatus(''); $('loginBtn').disabled=true;
+  try{
+    const r = await fetch('/api/member/summary?refresh=1', { headers: {'X-Auth-Token': tok} });
+    const text = await r.text(); renderDebugJson($('debugRes'), text);
+    if(r.status===401){ setAuthStatus('That token was rejected (missing, malformed, or expired).','error'); return; }
+    if(!r.ok){ setAuthStatus(`Token check failed (HTTP ${r.status}). See developer tools.`,'error'); return; }
+    sessionToken = tok;
+    authSuccess();
+  }catch(e){ setAuthStatus('Network error: '+e.message,'error'); }
+  finally{ $('loginBtn').disabled=false; }
+}
+
 $('loginBtn').addEventListener('click', async ()=>{
+  if(authMethod==='token'){ signInWithToken(); return; }
+
   const password=$('loginPass').value;
   let username='', phoneCode='';
   if(authMethod==='email')      username=$('loginEmail').value.trim();

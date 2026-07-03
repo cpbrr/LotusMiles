@@ -320,6 +320,7 @@
       <button class="chip sel" data-method="email" type="button">Email</button>
       <button class="chip" data-method="phone" type="button">Phone number</button>
       <button class="chip" data-method="bsv" type="button">Frequent flyer</button>
+      <button class="chip" data-method="token" type="button">Bearer token</button>
     </div>
 
     <!-- credential login (email / phone / frequent flyer) -->
@@ -348,12 +349,21 @@
         <input id="loginCard" name="lotusmiles-number" type="text" inputmode="numeric" autocomplete="off" placeholder="9000000000">
       </div>
 
-      <div class="ifield" style="margin-top:12px;">
+      <!-- For anyone who'd rather not type their password into a third-party
+           site at all: paste a bearer token captured from an already
+           signed-in session (e.g. via your browser's network/dev tools on
+           vietnamairlines.com). No password field, no /api/login call. -->
+      <div class="ifield" id="tokenField" style="display:none;">
+        <label>Bearer token</label>
+        <textarea id="loginToken" rows="3" autocomplete="off" spellcheck="false" placeholder="Paste a bearer token from an already signed-in session"></textarea>
+      </div>
+
+      <div class="ifield" id="passwordField" style="margin-top:12px;">
         <label>Password</label>
         <input id="loginPass" type="password" autocomplete="current-password" placeholder="Password">
       </div>
       <button class="btn primary mt6" id="loginBtn" type="button" style="width:100%;">Sign in</button>
-      <div class="muted mt6">Forwarded to Vietnam Airlines for this one request — never saved to disk.</div>
+      <div class="muted mt6" id="loginNote">Forwarded to Vietnam Airlines for this one request — never saved to disk.</div>
     </div>
 
     <div id="authStatus" class="status"></div>

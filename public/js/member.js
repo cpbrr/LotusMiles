@@ -576,13 +576,21 @@ function renderBookingDetail(resv, bag){
    One list call per group (E = earn, B = burn) when the tab is first opened
    — both are cached server-side for a few minutes — merged into a single
    date-sorted list. Only the first 5 rows render, with "Show more" paging
-   through the already-fetched data (no extra API calls). Qualifying miles
-   live behind a separate per-transaction detail API, so those are fetched
-   lazily, one call per row, only when a row is expanded.
+   through the already-fetched data (no extra API calls).
+
+   Flight rows don't carry their flight number / route / qualifying miles in
+   the list response — only the per-transaction detail API has those — so a
+   detail call is fired for each *currently visible* flight row (not all 50)
+   as soon as it's rendered, and the row upgrades in place once it resolves.
+   Results are cached by transaction id so re-filtering / paging never
+   re-fetches one already seen. Expanding a row for the full detail panel
+   reuses that same cached fetch instead of issuing a second call.
    ========================================================================== */
 
 const TXN_PAGE_SIZE = 5;
 let txnState = { loaded:false, loading:false, items:[], shown:TXN_PAGE_SIZE, filter:'all' };
+const txnDetailCache = {};        // id -> detail object (.data from the API), or {_error:true}
+const txnDetailFetching = new Set();
 
 // flight = miles earned by flying (Airline Issuance); promo = every other
 // earn transaction (mini-games, partners, OMC awards…); spent = redemptions.
@@ -632,6 +640,80 @@ function txnFiltered(){
   return txnState.items.filter(t=>txnKind(t)===txnState.filter);
 }
 
+// Kicks off (once) the per-transaction detail fetch a flight row needs to
+// show its route/flight number/qualifying miles. Safe to call repeatedly —
+// a no-op once cached or already in flight. Re-renders the list in place
+// when the fetch resolves so the row upgrades from its loading state.
+function ensureTxnDetailLoaded(id){
+  if(txnDetailCache[id] || txnDetailFetching.has(id)) return;
+  txnDetailFetching.add(id);
+  fetchMemberJson(`/api/member/transactions/${encodeURIComponent(id)}`)
+    .then(j=>{ txnDetailCache[id] = j.data||{}; })
+    .catch(e=>{
+      txnDetailCache[id] = { _error:true };
+      if(e instanceof AuthExpiredError){ setConn(false); showMemberSignin(); }
+    })
+    .finally(()=>{
+      txnDetailFetching.delete(id);
+      // Only re-render if this row is still on screen (filter/paging may
+      // have moved on while the request was in flight).
+      if(document.querySelector(`#memberActivity .txn[data-id="${cssEscape(String(id))}"]`)) renderTransactions();
+    });
+}
+// document.querySelector CSS.escape shim: falls back to a conservative
+// manual escape on the rare runtime without window.CSS.escape.
+function cssEscape(s){
+  return (window.CSS && CSS.escape) ? CSS.escape(s) : s.replace(/[^a-zA-Z0-9_-]/g, '\\$&');
+}
+
+function txnRowHtml(t){
+  const kind = txnKind(t);
+  const miles = Number(t.bonusMiles)||0;
+  const date = prettyDate(String(t.activityDate||'').slice(0,10));
+  let title, sub, qualLine = '';
+
+  if(kind==='flight'){
+    ensureTxnDetailLoaded(t.id);
+    const d = txnDetailCache[t.id];
+    const a = d && !d._error ? (d.airlineTransaction||{}) : null;
+    if(a && (a.flightNumber || a.itinerary)){
+      title = a.flightNumber ? `VN ${escapeHtml(String(a.flightNumber))}` : escapeHtml(t.type||'Flight');
+      sub = `${a.itinerary?escapeHtml(a.itinerary)+' · ':''}${date}`;
+      if(a.qualifyingMiles!=null){
+        qualLine = `<div class="txn-qual" title="Qualifying miles earned">${fmtNum(a.qualifyingMiles)} qual.</div>`;
+      }
+    }else if(d && d._error){
+      // Detail fetch failed — fall back to the generic type-based line.
+      title = escapeHtml(t.type||'Flight');
+      sub = `${date} · ${escapeHtml(t.statusName||'')}`;
+    }else{
+      title = escapeHtml(t.type||'Flight');
+      sub = `Loading flight details… · ${date}`;
+    }
+  }else{
+    title = escapeHtml(t.type||t.transactionGroupName||'Transaction');
+    const comment = (t.comment && t.comment!=='VN') ? ` · ${escapeHtml(String(t.comment).slice(0,60))}` : '';
+    sub = `${date} · ${escapeHtml(t.statusName||'')}${comment}`;
+  }
+
+  return `
+    <div class="txn" data-id="${escapeHtml(String(t.id))}" data-kind="${kind}">
+      <div class="txn-head">
+        <span class="txn-ico">${TXN_ICONS[kind]}</span>
+        <div class="txn-main">
+          <div class="txn-type">${title}</div>
+          <div class="txn-sub">${sub}</div>
+        </div>
+        <div class="txn-amounts">
+          <span class="txn-miles ${miles<0?'neg':'pos'}">${miles<0?'−':'+'}${fmtNum(Math.abs(miles))}</span>
+          ${qualLine}
+        </div>
+        <span class="caret">▾</span>
+      </div>
+      <div class="txn-detail" style="display:none;"></div>
+    </div>`;
+}
+
 function renderTransactions(){
   const box = $('memberActivity');
   const list = txnFiltered();
@@ -641,32 +723,14 @@ function renderTransactions(){
     `<button type="button" data-filter="${f.id}" class="${txnState.filter===f.id?'active':''}">${f.label}</button>`
   ).join('')}</div>`;
 
-  const rows = visible.length ? visible.map(t=>{
-    const kind = txnKind(t);
-    const miles = Number(t.bonusMiles)||0;
-    const date = prettyDate(String(t.activityDate||'').slice(0,10));
-    const comment = (t.comment && t.comment!=='VN') ? ` · ${escapeHtml(String(t.comment).slice(0,60))}` : '';
-    return `
-      <div class="txn" data-id="${escapeHtml(String(t.id))}" data-kind="${kind}">
-        <div class="txn-head">
-          <span class="txn-ico">${TXN_ICONS[kind]}</span>
-          <div class="txn-main">
-            <div class="txn-type">${escapeHtml(t.type||t.transactionGroupName||'Transaction')}</div>
-            <div class="txn-sub">${date} · ${escapeHtml(t.statusName||'')}${comment}</div>
-          </div>
-          <span class="txn-miles ${miles<0?'neg':'pos'}">${miles<0?'−':'+'}${fmtNum(Math.abs(miles))}</span>
-          <span class="caret">▾</span>
-        </div>
-        <div class="txn-detail" style="display:none;"></div>
-      </div>`;
-  }).join('') : '<div class="empty-row">No transactions in this category yet.</div>';
+  const rows = visible.length ? visible.map(txnRowHtml).join('') : '<div class="empty-row">No transactions in this category yet.</div>';
 
   const more = list.length > txnState.shown
     ? `<button class="txn-more" id="txnMoreBtn" type="button">Show ${Math.min(TXN_PAGE_SIZE, list.length-txnState.shown)} more (${list.length-txnState.shown} remaining)</button>`
     : '';
 
   box.innerHTML = chips + rows + more +
-    '<div class="txn-note">Tap a flight transaction to load its qualifying miles &amp; segments. Showing the latest 50 earn + 50 burn transactions.</div>';
+    '<div class="txn-note">Tap a transaction to see more details. Showing the latest 50 earn + 50 burn transactions.</div>';
 
   $('txnFilters').querySelectorAll('button').forEach(b=>{
     b.addEventListener('click', ()=>{
@@ -693,9 +757,19 @@ async function toggleTxnDetail(row){
   row.classList.add('open');
   if(detail.dataset.loaded) return;
 
+  const id = row.dataset.id;
+  // Flight rows already triggered this same fetch to build their route /
+  // qualifying-miles line above — reuse that result instead of re-fetching.
+  const cached = txnDetailCache[id];
+  if(cached && !cached._error){
+    detail.innerHTML = renderTxnDetail(cached);
+    detail.dataset.loaded = '1';
+    return;
+  }
   detail.innerHTML = '<div class="loading">Loading transaction details…</div>';
   try{
-    const j = await fetchMemberJson(`/api/member/transactions/${encodeURIComponent(row.dataset.id)}`);
+    const j = await fetchMemberJson(`/api/member/transactions/${encodeURIComponent(id)}`);
+    txnDetailCache[id] = j.data||{};
     detail.innerHTML = renderTxnDetail(j.data||{});
     detail.dataset.loaded = '1';
   }catch(e){
@@ -714,9 +788,8 @@ function renderTxnDetail(d){
       html += drow('Cabin / class', `${escapeHtml(a.cabinClass||'')}${a.bookingClass?` (${escapeHtml(a.bookingClass)})`:''}`);
     if(a.qualifyingMiles!=null) html += drow('Qualifying miles', `<b>${fmtNum(a.qualifyingMiles)}</b>`);
     if(a.qualifyingSegments!=null) html += drow('Qualifying segments', fmtNum(a.qualifyingSegments));
-    if(a.ticketNo) html += drow('Ticket no.', escapeHtml(String(a.ticketNo)));
   }
-  html += drow('Reward miles', fmtNum(d.bonusMiles));
+  html += drow('Award miles', fmtNum(d.bonusMiles));
   html += drow('Date', prettyDate(String(d.activityDate||'').slice(0,10)));
   if(d.statusName) html += drow('Status', escapeHtml(d.statusName));
   if(d.comment) html += drow('Note', escapeHtml(d.comment));
@@ -748,6 +821,8 @@ document.querySelectorAll('#memberTabs button').forEach(b=>{
 onAuthChanged(()=>{
   memberLoaded = false;
   txnState = { loaded:false, loading:false, items:[], shown:TXN_PAGE_SIZE, filter:'all' };
+  Object.keys(txnDetailCache).forEach(k=>delete txnDetailCache[k]);
+  txnDetailFetching.clear();
   $('memberActivity').innerHTML='';
   if($('tabMember').style.display !== 'none'){
     initMemberTab();
