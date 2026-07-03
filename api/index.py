@@ -1010,6 +1010,32 @@ def do_mileage_sync():
 
 # ---------- HTTP handler ----------
 
+def resolve_route_path(raw_path, headers):
+    """Return (route_path, query_dict) for an incoming request.
+
+    In production every /api/* URL is rewritten by vercel.json to this single
+    function. Depending on platform routing, the function may receive either
+    the ORIGINAL path (/api/airlines) or the rewrite DESTINATION (/api/index);
+    the rewrite therefore also carries the original sub-path in the __orig
+    query parameter, and Vercel exposes matched route params in the
+    x-now-route-matches header. Resolution order: __orig, then the header,
+    then the path as received (which is also the local-dev path)."""
+    parsed = urllib.parse.urlparse(raw_path)
+    query = urllib.parse.parse_qs(parsed.query)
+    orig = (query.pop("__orig", None) or [""])[0]
+    # An uninterpolated ":path*" literal means the platform didn't expand the
+    # rewrite parameter — ignore it and fall through.
+    if orig and ":" not in orig:
+        return "/api/" + orig.lstrip("/"), query
+    path = parsed.path
+    if path.rstrip("/") in ("/api/index", "/api/index.py"):
+        matches = urllib.parse.parse_qs(headers.get("x-now-route-matches", "") or "")
+        candidate = (matches.get("path") or matches.get("1") or [""])[0]
+        if candidate and ":" not in candidate:
+            return "/api/" + candidate.lstrip("/"), query
+    return path, query
+
+
 class ApiHandler(BaseHTTPRequestHandler):
     """All /api/* routes. Static files are NOT served here — Vercel's CDN
     serves public/ in production, and server.py adds static serving locally."""
@@ -1131,9 +1157,7 @@ class ApiHandler(BaseHTTPRequestHandler):
         self._send_json(status if status else 502, body)
 
     def do_GET(self):
-        parsed = urllib.parse.urlparse(self.path)
-        path = parsed.path
-        query = urllib.parse.parse_qs(parsed.query)
+        path, query = resolve_route_path(self.path, self.headers)
 
         # ---- reward search ----
         if path == "/api/airlines":
@@ -1258,8 +1282,7 @@ class ApiHandler(BaseHTTPRequestHandler):
         self._send_error_msg(404, "Not found")
 
     def do_POST(self):
-        parsed = urllib.parse.urlparse(self.path)
-        path = parsed.path
+        path, _query = resolve_route_path(self.path, self.headers)
 
         if path == "/api/login":
             if login_rate_limited(self._client_ip()):
