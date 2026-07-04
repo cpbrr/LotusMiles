@@ -14,6 +14,18 @@ function fmtNum(n){
   return Number(n).toLocaleString('en-US');
 }
 
+/* ---- preferred-first dropdown ordering ----
+   Nothing is auto-selected anywhere; instead the most likely picks are
+   pinned to the top of every list: Vietnam Airlines for carriers, Hanoi
+   then Ho Chi Minh City for airports. Relies on Array.sort stability, so
+   all other entries keep their existing (alphabetical/API) order. */
+const PREFERRED_AIRPORT_CODES = ['HAN', 'SGN'];
+function pinPreferredCodes(list, preferred){
+  const rank = new Map(preferred.map((c,i)=>[c,i]));
+  return list.slice().sort((a,b)=>
+    (rank.has(a.code)?rank.get(a.code):Infinity) - (rank.has(b.code)?rank.get(b.code):Infinity));
+}
+
 /* ---- theme ---- */
 // Light is the default (VNA-style navy + gold); dark is opt-in and persisted.
 const THEME_STORAGE_KEY = 'lmh-theme';

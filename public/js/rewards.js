@@ -21,7 +21,9 @@ function populateAirlineSelectMaster(){
   const sel=$('airline');
   if(!allAirlinesList.length){ sel.innerHTML='<option value="">Failed to load airlines</option>'; sel.disabled=true; refreshSearchSelect(sel); return; }
   sel.innerHTML='<option value="">Select airline…</option>';
-  allAirlinesList.forEach(a=>{
+  // Vietnam Airlines pinned to the top; the rest keep alphabetical order.
+  const ordered = allAirlinesList.slice().sort((x,y)=>(x.iataCode==='VN'?0:1)-(y.iataCode==='VN'?0:1));
+  ordered.forEach(a=>{
     const opt=document.createElement('option');
     opt.value=a.iataCode; opt.textContent=`${a.airlineName.trim()} (${a.iataCode})`;
     sel.appendChild(opt);
@@ -88,7 +90,12 @@ function airlineOriginsMap(iata){ return (routesCache&&routesCache.airlines&&rou
 function allCachedAirlineCodes(){ return Object.keys((routesCache&&routesCache.airlines)||{}); }
 function unionOrigins(){ const map={}; allCachedAirlineCodes().forEach(iata=>{ Object.values(airlineOriginsMap(iata)).forEach(a=>{if(!map[a.code])map[a.code]=a;}); }); return map; }
 function unionDestinationsFromOrigin(originCode){ const map={}; allCachedAirlineCodes().forEach(iata=>{ const o=airlineOriginsMap(iata)[originCode]; if(!o)return; (o.destinations||[]).forEach(d=>{if(!map[d.code])map[d.code]=d;}); }); return map; }
-function toOptionList(map){ return Object.values(map).map(a=>({code:a.code,label:airportLabel(a)})).sort((x,y)=>x.label.localeCompare(y.label)); }
+// Alphabetical, with Hanoi / Ho Chi Minh City pinned to the top (never
+// auto-selected — just first in the list).
+function toOptionList(map){
+  const list = Object.values(map).map(a=>({code:a.code,label:airportLabel(a)})).sort((x,y)=>x.label.localeCompare(y.label));
+  return pinPreferredCodes(list, PREFERRED_AIRPORT_CODES);
+}
 
 /* ==========================================================================
    Carrier priority
@@ -685,19 +692,6 @@ function resetSearchButtonState(){
 let _mode='airline';
 function searchMode(){ return _mode; }
 
-// Default route everywhere: Vietnam Airlines, Hanoi -> Ho Chi Minh City.
-// Only fills empty fields, so it never overrides a user's own picks (or a
-// carried-over route) when applyMode re-runs.
-function applyFlightDefaults(){
-  if(searchMode()!=='airline' || $('airline').value) return;
-  if(!setSelectValue('airline','VN')) return;
-  populateAirlineFirstOrigin('VN');
-  if(setSelectValue('origin','HAN')){
-    populateAirlineFirstDestination('VN','HAN');
-    setSelectValue('destination','SGN');
-  }
-}
-
 function applyMode(){
   const mode=searchMode();
   const isFlights = mode==='airline' || mode==='airport';
@@ -723,7 +717,6 @@ function applyMode(){
     $('modeHint').textContent='Pick the airline first, then its origin and destination airports. Search shows the estimated cost first — finding live reward seats requires signing in.';
     $('origin').innerHTML='<option value="">Select airline first</option>'; $('origin').disabled=true;
     $('destination').innerHTML='<option value="">Select airline first</option>'; $('destination').disabled=true;
-    applyFlightDefaults();
   }else{
     $('airlineField').style.display='none';
     $('modeHint').textContent='Pick any origin and destination — every cached airline flying it, up to the selected stop limit, is checked.';

@@ -1153,9 +1153,13 @@ details.debug[open] > summary::before{content:"▾ ";}
   .stat-grid{grid-template-columns:1fr;}
   .mstat-grid{grid-template-columns:1fr;}
   /* Redeem Miles sub-section switcher: three long labels — let them wrap
-     into two comfortable rows instead of crushing onto one. */
+     into two comfortable rows instead of crushing onto one. Reward Flights
+     (the main feature) takes the full top row; the two calculators share
+     the row below. Desktop keeps the single-row order. */
   .page-seg{flex-wrap:wrap;}
   .page-seg button{flex:1 1 46%;min-width:0;padding:9px 6px;font-size:12.5px;white-space:nowrap;}
+  .page-seg button[data-mode="airline"],
+  .page-seg button[data-mode="airport"]{flex:1 1 100%;}
   /* calculator result rows */
   .xrow{padding:13px 14px;border-radius:10px;}
   .xrow-label{font-size:13px;}
