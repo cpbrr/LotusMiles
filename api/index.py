@@ -143,6 +143,14 @@ MILES_ESTIMATOR_URL_TMPL = f"{API_BASE}/mileage-calculator/public/customer/{{cus
 # unlike the accrual estimator above) and needs no firstName/lastName in the
 # body. Powers the Award Search "estimate before you sign in" preview.
 REWARD_ESTIMATE_URL_TMPL = f"{API_BASE}/mileage-calculator/public/{{customerId}}/ticketRedemption/estimate"
+# Seat-upgrade cost calculator (public). The static option catalogue (which
+# fare groups can upgrade into which cabin) is identical for every caller, so
+# it's cached server-side; the per-route estimate itself is never cached.
+UPGRADE_OPTIONS_URL = f"{API_BASE}/public/customer/estimateUpgradeCost/upgradeOption"
+UPGRADE_ESTIMATE_URL = f"{API_BASE}/mileage-calculator/public/customer/estimateUpgradeCost"
+# Excess-baggage award pricing (public SSR calculator, VN flights only) —
+# same bare-customerId path convention as the redemption estimate.
+BAGGAGE_AWARD_URL_TMPL = f"{API_BASE}/mileage-calculator/public/ssr/{{customerId}}/calculateAward/v1"
 
 
 # ---------- input validation ----------
@@ -171,6 +179,8 @@ TXN_ID_RE = re.compile(r"^\d{1,15}$")
 ESTIMATE_TEXT_RE = re.compile(r"^[\w '\-\./:+]{1,80}$", re.UNICODE)
 # ISO date (the date pickers only ever emit YYYY-MM-DD).
 ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# Upgrade option group codes, e.g. TO_BUSINESS / PREMIUM_TO_BUSINESS.
+UPGRADE_OPTION_CODE_RE = re.compile(r"^[A-Z][A-Z_]{0,47}$")
 
 MAX_BODY_BYTES = 64 * 1024
 MAX_LOGIN_FIELD_LEN = 256
@@ -574,10 +584,12 @@ def upstream_get(url, token=None, extra_headers=None):
     return _send(req)
 
 
-def upstream_post(url, token, payload):
+def upstream_post(url, token, payload, extra_headers=None):
     headers = dict(COMMON_HEADERS)
     if token:
         headers["authorization"] = f"Bearer {token}"
+    if extra_headers:
+        headers.update(extra_headers)
     data = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(url, data=data, headers=headers, method="POST")
     return _send(req)
@@ -1129,6 +1141,26 @@ def get_mileage_reserved_accounts(force=False):
     return items, None
 
 
+# The upgrade-option catalogue is identical for every caller and changes
+# essentially never, so one fetch per day per instance is plenty.
+UPGRADE_OPTIONS_CACHE_TTL_SECONDS = 24 * 3600
+
+
+def get_upgrade_options():
+    """Fetch (and cache) the static upgrade-option catalogue. Returns
+    (status, body, parsed_or_None)."""
+    status, body = cached_upstream_get(
+        "upgrade:options", UPGRADE_OPTIONS_CACHE_TTL_SECONDS,
+        UPGRADE_OPTIONS_URL, extra_headers={"lang": "en"})
+    parsed = None
+    if status == 200:
+        try:
+            parsed = json.loads(body)
+        except ValueError:
+            parsed = None
+    return status, body, parsed
+
+
 def _pick_reward_estimate_customer_id():
     """A redemption-cost estimate needs *some* customerId in the URL, but
     award miles pricing doesn't vary by frequent-flyer tier (unlike accrual),
@@ -1529,6 +1561,12 @@ class ApiHandler(BaseHTTPRequestHandler):
                 self._send_obj(200, {"success": True, "data": items})
             return
 
+        # ---- upgrade calculator (public) ----
+        if path == "/api/upgrade/options":
+            status, body, _parsed = get_upgrade_options()
+            self._send_json(status if status else 502, body)
+            return
+
         self._send_error_msg(404, "Not found")
 
     def do_POST(self):
@@ -1691,6 +1729,82 @@ class ApiHandler(BaseHTTPRequestHandler):
             }
             url = REWARD_ESTIMATE_URL_TMPL.format(customerId=urllib.parse.quote(str(customer_id)))
             status, body = upstream_post_public(url, estimate_payload)
+            self._send_json(status if status else 502, body)
+            return
+
+        # ---- upgrade cost estimate (public, VN flights only) ----
+        # The client only sends route/date + which upgrade group it wants;
+        # the nested upgradeOptions array forwarded upstream is rebuilt from
+        # the server-cached catalogue, never taken from the request body.
+        if path == "/api/upgrade/estimate":
+            body = self._read_json_body()
+            if body is None:
+                return
+            if not isinstance(body, dict):
+                self._send_error_msg(400, "Body must be a JSON object")
+                return
+            origin = str(body.get("origin") or "").strip().upper()
+            destination = str(body.get("destination") or "").strip().upper()
+            departure_date = str(body.get("departureDate") or "").strip()
+            option_code = str(body.get("optionUpgradeCode") or "").strip().upper()
+            if not AIRPORT_CODE_RE.match(origin) or not AIRPORT_CODE_RE.match(destination):
+                self._send_error_msg(400, "Missing or invalid origin/destination")
+                return
+            if not ISO_DATE_RE.match(departure_date):
+                self._send_error_msg(400, "Missing or invalid departureDate")
+                return
+            if not UPGRADE_OPTION_CODE_RE.match(option_code):
+                self._send_error_msg(400, "Missing or invalid optionUpgradeCode")
+                return
+            status, _body, parsed = get_upgrade_options()
+            groups = (parsed or {}).get("data") if isinstance(parsed, dict) else None
+            group = next((g for g in (groups or [])
+                          if isinstance(g, dict) and g.get("optionUpgradeCode") == option_code), None)
+            if group is None or not isinstance(group.get("options"), list) or not group["options"]:
+                self._send_error_msg(502 if status != 200 else 400,
+                                     "Unknown upgrade option (catalogue unavailable or code not found).")
+                return
+            payload = {
+                "origin": origin, "destination": destination,
+                "operatingAirline": "VN", "departureDate": departure_date,
+                "upgradeOptions": group["options"],
+            }
+            status, body = upstream_post(UPGRADE_ESTIMATE_URL, None, payload,
+                                         extra_headers={"lang": "en"})
+            self._send_json(status if status else 502, body)
+            return
+
+        # ---- excess-baggage award pricing (public, VN flights only) ----
+        if path == "/api/baggage/estimate":
+            body = self._read_json_body()
+            if body is None:
+                return
+            if not isinstance(body, dict):
+                self._send_error_msg(400, "Body must be a JSON object")
+                return
+            origin = str(body.get("origin") or "").strip().upper()
+            destination = str(body.get("destination") or "").strip().upper()
+            departure_date = str(body.get("departureDate") or "").strip()
+            if not AIRPORT_CODE_RE.match(origin) or not AIRPORT_CODE_RE.match(destination):
+                self._send_error_msg(400, "Missing or invalid origin/destination")
+                return
+            if not ISO_DATE_RE.match(departure_date):
+                self._send_error_msg(400, "Missing or invalid departureDate")
+                return
+            customer_id = _pick_reward_estimate_customer_id()
+            if not customer_id or not CUSTOMER_ID_RE.match(str(customer_id)):
+                self._send_error_msg(502, "No reserved test account available for the pricing call.")
+                return
+            payload = {
+                "ssrType": "EXCESS_BAGGAGE",
+                "redemptionItems": [{
+                    "marketingAirline": "VN", "bookingClass": None,
+                    "origin": origin, "destination": destination,
+                    "departureDate": departure_date,
+                }],
+            }
+            url = BAGGAGE_AWARD_URL_TMPL.format(customerId=urllib.parse.quote(str(customer_id)))
+            status, body = upstream_post(url, None, payload, extra_headers={"lang": "en"})
             self._send_json(status if status else 502, body)
             return
 

@@ -4,13 +4,15 @@
    ========================================================================== */
 
 /* ---- top-level nav tabs ---- */
-const TAB_IDS = { member:'tabMember', rewards:'tabRewards', mileage:'tabMileage' };
+const TAB_IDS = { member:'tabMember', rewards:'tabRewards', mileage:'tabMileage', upgrade:'tabUpgrade', baggage:'tabBaggage' };
 function showTab(tab){
   Object.entries(TAB_IDS).forEach(([name,id])=>{
     $(id).style.display = name===tab ? '' : 'none';
   });
   document.querySelectorAll('#topTabs button').forEach(b=>b.classList.toggle('active', b.dataset.tab===tab));
   if(tab==='mileage' && !mileageInitDone) initMileageTab();
+  if(tab==='upgrade' && !upgradeInitDone) initUpgradeTab();
+  if(tab==='baggage' && !baggageInitDone) initBaggageTab();
   if(tab==='member') initMemberTab();
 }
 document.querySelectorAll('#topTabs button').forEach(b=>{
@@ -27,6 +29,8 @@ $('themeBtn').addEventListener('click', toggleTheme);
 /* ---- date pickers ---- */
 const departureDatePicker = createDatePicker('departureDate', { min: ()=>new Date() });
 const mDatePicker = createDatePicker('mDate', { min: ()=>new Date() });
+const uDatePicker = createDatePicker('uDate', { min: ()=>new Date() });
+const bDatePicker = createDatePicker('bDate', { min: ()=>new Date() });
 
 /* ---- bootstrap ---- */
 (async function init(){
