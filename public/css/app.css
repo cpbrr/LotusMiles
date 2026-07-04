@@ -205,6 +205,10 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.09);--tier-bg-b:rgba(213,171,76,.16);-
 }
 .seg button.active{background:var(--primary);color:#fff;box-shadow:0 3px 10px var(--primary-soft);}
 .seg button:not(.active):hover{color:var(--text);}
+/* page-level segmented control (Redeem Miles sub-sections) — sits above the
+   cards instead of inside one */
+.page-seg{margin-bottom:14px;background:var(--panel);box-shadow:var(--shadow-1);}
+.card-desc{font-size:12px;color:var(--muted);margin:-4px 4px 12px;}
 
 /* ---- field strip ---- */
 .fields{
@@ -500,6 +504,8 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.09);--tier-bg-b:rgba(213,171,76,.16);-
 .result-section > summary::before{content:"▸ ";color:var(--muted-2);}
 .result-section[open] > summary::before{content:"▾ ";}
 .result-section[open] > summary{border-bottom:1px solid var(--border);}
+/* non-collapsible variant: the single-route by-airline result */
+.result-section > .section-head{padding:14px 18px;border-bottom:1px solid var(--border);}
 .section-body{padding:14px 16px 16px;}
 .section-title{
   font-size:14px;font-weight:700;margin:0;display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;
@@ -657,11 +663,7 @@ details.debug[open] > summary::before{content:"▾ ";}
   background:var(--panel);
   border:1px solid var(--border);border-radius:var(--radius-sm);padding:18px 20px;box-shadow:var(--shadow-1);
 }
-.stat-card .stat-label{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;font-weight:600;margin-bottom:12px;}
-.stat-card .stat-icon{
-  width:32px;height:32px;border-radius:50%;background:var(--primary-soft);
-  display:flex;align-items:center;justify-content:center;font-size:15px;flex:0 0 auto;
-}
+.stat-card .stat-label{color:var(--muted);font-size:13px;font-weight:600;margin-bottom:12px;}
 .stat-card .stat-value{font-size:30px;font-weight:800;letter-spacing:-.5px;}
 
 /* ---- custom dropdown date picker ---- */
@@ -1044,10 +1046,15 @@ details.debug[open] > summary::before{content:"▾ ";}
 .txn:hover{border-color:var(--border-2);}
 .txn.open{border-color:var(--primary);}
 .txn-head{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer;}
+/* Marker circle: a text + (miles in) or − (miles out), tinted to match the
+   row's amount color — no emoji. */
 .txn-ico{
-  flex:0 0 auto;width:34px;height:34px;border-radius:50%;background:var(--primary-soft);
-  display:flex;align-items:center;justify-content:center;font-size:15px;
+  flex:0 0 auto;width:34px;height:34px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:18px;font-weight:800;line-height:1;
+  color:var(--green);background:rgba(30,158,106,.12);
 }
+.txn[data-kind="spent"] .txn-ico{color:var(--red);background:rgba(204,61,77,.1);}
 .txn-main{flex:1;min-width:0;}
 .txn-type{font-size:13.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .txn-sub{font-size:11.5px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
@@ -1065,9 +1072,12 @@ details.debug[open] > summary::before{content:"▾ ";}
 .txn-head .caret{flex:0 0 auto;color:var(--muted-2);font-size:11px;transition:transform .15s;}
 .txn.open .txn-head .caret{transform:rotate(180deg);}
 .txn-detail{border-top:1px solid var(--border);padding:12px 15px;background:var(--panel-2);font-size:12.5px;}
-.txn-detail .drow{display:flex;justify-content:space-between;gap:10px;padding:4px 0;}
-.txn-detail .drow .k{color:var(--muted);flex:0 0 auto;}
-.txn-detail .drow .v{font-weight:650;text-align:right;overflow-wrap:anywhere;}
+/* Label and value sit side by side in a fixed grid (not pushed to opposite
+   edges) so the eye never has to travel across the whole card to connect a
+   label with its number. */
+.txn-detail .drow{display:grid;grid-template-columns:160px 1fr;gap:2px 18px;padding:4px 0;}
+.txn-detail .drow .k{color:var(--muted);}
+.txn-detail .drow .v{font-weight:650;text-align:left;overflow-wrap:anywhere;}
 .txn-detail .loading{color:var(--muted);padding:4px 0;}
 .txn-more{
   width:100%;margin-top:6px;background:transparent;border:1px dashed var(--border-2);color:var(--muted);
@@ -1136,8 +1146,28 @@ details.debug[open] > summary::before{content:"▾ ";}
   .classes{border-top:1px solid var(--border);}
   .cabin{flex:1;width:auto;flex-direction:row;justify-content:space-between;padding:12px 16px;border-left:none;}
   .endpoint.arr{text-align:left;}
-  .hero h1{font-size:25px;}
+  .hero{padding:24px 0 16px;}
+  .hero h1{font-size:24px;}
+  .hero p{font-size:13px;padding:0 6px;}
   .mileage-grid{grid-template-columns:1fr;}
   .stat-grid{grid-template-columns:1fr;}
   .mstat-grid{grid-template-columns:1fr;}
+  /* Redeem Miles sub-section switcher: three long labels — let them wrap
+     into two comfortable rows instead of crushing onto one. */
+  .page-seg{flex-wrap:wrap;}
+  .page-seg button{flex:1 1 46%;min-width:0;padding:9px 6px;font-size:12.5px;white-space:nowrap;}
+  /* calculator result rows */
+  .xrow{padding:13px 14px;border-radius:10px;}
+  .xrow-label{font-size:13px;}
+  .xrow-miles{font-size:18px;}
+  .xcalc-route{font-size:13px;}
+  /* estimate cabin tiles */
+  .estimate-classes .cabin{padding:12px 6px;}
+  .estimate-classes .cabin .miles{font-size:17px;}
+  .estimate-classes .cabin .cabin-name{font-size:11px;}
+  /* miles-activity detail grid gets a narrower label column */
+  .txn-detail .drow{grid-template-columns:120px 1fr;}
+  .txn-head{gap:9px;padding:11px 12px;}
+  .txn-ico{width:30px;height:30px;font-size:16px;}
+  .mpanel{padding:14px 15px;}
 }

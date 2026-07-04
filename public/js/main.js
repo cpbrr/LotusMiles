@@ -21,15 +21,16 @@ function setRouteContext(ctx){
 }
 
 /* ---- top-level nav tabs ---- */
-const TAB_IDS = { member:'tabMember', rewards:'tabRewards', mileage:'tabMileage', upgrade:'tabUpgrade', baggage:'tabBaggage' };
+const TAB_IDS = { member:'tabMember', mileage:'tabMileage', rewards:'tabRewards' };
 async function showTab(tab){
   Object.entries(TAB_IDS).forEach(([name,id])=>{
     $(id).style.display = name===tab ? '' : 'none';
   });
   document.querySelectorAll('#topTabs button').forEach(b=>b.classList.toggle('active', b.dataset.tab===tab));
   if(tab==='mileage'){ if(!mileageInitDone) await initMileageTab(); applyRouteContextToMileage(); }
-  if(tab==='upgrade'){ if(!upgradeInitDone) await initUpgradeTab(); applyRouteContextToUpgrade(); }
-  if(tab==='baggage'){ if(!baggageInitDone) initBaggageTab(); applyRouteContextToBaggage(); }
+  // Redeem Miles hosts the upgrade/baggage calculators as sub-sections —
+  // hand off so the active one picks up any newly searched route.
+  if(tab==='rewards') onRewardsTabShown();
   if(tab==='member') initMemberTab();
 }
 document.querySelectorAll('#topTabs button').forEach(b=>{

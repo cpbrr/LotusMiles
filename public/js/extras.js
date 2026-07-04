@@ -55,9 +55,21 @@ function onVnOriginChange(originSel, destSel){
 
 /* ---- shared: peak-season chip (same look as the award-search estimate) ---- */
 function seasonChipHtml(peak){
-  if(peak === true)  return '<span class="estimate-season peak">⚠ Peak season</span>';
+  if(peak === true)  return '<span class="estimate-season peak">Peak season</span>';
   if(peak === false) return '<span class="estimate-season regular">Regular season</span>';
   return '';
+}
+
+// Default route on first open: Hanoi -> Ho Chi Minh City (these are VN-only
+// tools, so the carrier is implicit). Only fills empty fields.
+function applyVnRouteDefaults(originSel, destSel){
+  if(originSel.value) return;
+  if(![...originSel.options].some(o=>o.value==='HAN')) return;
+  originSel.value='HAN'; refreshSearchSelect(originSel);
+  onVnOriginChange(originSel, destSel);
+  if([...destSel.options].some(o=>o.value==='SGN')){
+    destSel.value='SGN'; refreshSearchSelect(destSel);
+  }
 }
 
 /* ==========================================================================
@@ -68,6 +80,7 @@ async function initUpgradeTab(){
   const d=new Date(); d.setDate(d.getDate()+1);
   uDatePicker.setValue(d, {silent:true});
   fillVnRouteSelects($('uOrigin'), $('uDestination'), setUStatus);
+  applyVnRouteDefaults($('uOrigin'), $('uDestination'));
   // Static catalogue: which fare groups can upgrade into which cabin.
   // Cached server-side for a day; fetched once per page load here.
   try{
@@ -182,6 +195,7 @@ function initBaggageTab(){
   const d=new Date(); d.setDate(d.getDate()+1);
   bDatePicker.setValue(d, {silent:true});
   fillVnRouteSelects($('bOrigin'), $('bDestination'), setBStatus);
+  applyVnRouteDefaults($('bOrigin'), $('bDestination'));
 }
 $('bOrigin').addEventListener('change', ()=>onVnOriginChange($('bOrigin'), $('bDestination')));
 
@@ -221,7 +235,7 @@ function renderBaggageResult(json){
     </div>
     ${items.map(x=>`
       <div class="xrow bag">
-        <span class="xrow-label">🧳 ${escapeHtml(x.ssrPackageName||x.ssrPackageCode||'Package')}</span>
+        <span class="xrow-label">${escapeHtml(x.ssrPackageName||x.ssrPackageCode||'Package')}</span>
         <span class="xrow-miles">${fmtNum(x.point)} <small>miles</small></span>
       </div>`).join('')}`;
 }
