@@ -199,19 +199,23 @@
     <div class="hint" id="modeHint">Pick the airline first, then its origin and destination airports.</div>
     <div class="route-info" id="routeAirlinesInfo"></div>
 
-    <!-- Redemption-cost preview: public, no sign-in required. Fills in
-         automatically from the fields above once airline + origin +
-         destination + date are all picked (By airline mode only — the
-         estimate API needs a single operating airline, which by-airport
-         mode doesn't pin down until a search actually runs). -->
-    <div class="estimate-panel" id="estimatePanel" style="display:none;">
-      <div class="estimate-head">
-        <span class="estimate-title">💰 Estimated redemption cost</span>
-        <span class="estimate-season" id="estimateSeason"></span>
+    <!-- Redemption-cost preview: public, no sign-in required. The offer
+         button appears once airline + origin + destination + date are all
+         picked (By airline mode only — the estimate API needs a single
+         operating airline, which by-airport mode doesn't pin down until a
+         search actually runs). The API is only called when the button is
+         clicked, never automatically. -->
+    <div class="estimate-area" id="estimatePanel" style="display:none;">
+      <button class="filter-btn" id="estimateBtn" type="button">💰 Estimate redemption cost — no sign-in needed</button>
+      <div id="estimateResult" style="display:none;">
+        <div class="estimate-head">
+          <span class="estimate-title">Estimated redemption cost</span>
+          <span class="estimate-season" id="estimateSeason"></span>
+        </div>
+        <div id="estimateCabins"></div>
+        <button class="btn primary estimate-cta" id="estimateFindBtn" type="button" style="display:none;">Find reward flights for this route →</button>
+        <div class="estimate-status" id="estimateStatus"></div>
       </div>
-      <div id="estimateCabins"></div>
-      <button class="btn primary estimate-cta" id="estimateFindBtn" type="button" style="display:none;">Find reward flights for this route →</button>
-      <div class="estimate-status" id="estimateStatus"></div>
     </div>
 
     <div class="status" id="status"></div>

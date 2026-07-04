@@ -583,11 +583,11 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.09);--tier-bg-b:rgba(213,171,76,.16);-
 
 /* ---- award-search redemption estimate (public, no login) ----
    Reuses the exact .cabin economy/premium_economy/business gradients from
-   the real search results above, just laid out as a standalone row instead
-   of nested inside a .flight card, so it visually matches once the user
-   does sign in and search. */
-.estimate-panel{margin-top:12px;padding:14px 16px;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius-sm);box-shadow:var(--shadow-1);}
-.estimate-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap;}
+   the real search results above, rendered inline in the search card (no
+   extra bordered box) so it reads as part of the form, and visually matches
+   the results once the user does sign in and search. */
+.estimate-area{margin:12px 6px 2px;}
+.estimate-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 10px;flex-wrap:wrap;}
 .estimate-title{font-size:13.5px;font-weight:700;}
 .estimate-season{font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;}
 .estimate-season.peak{color:var(--red);background:rgba(204,61,77,.1);border:1px solid rgba(204,61,77,.3);}
