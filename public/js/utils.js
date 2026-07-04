@@ -21,7 +21,7 @@ function applyTheme(theme){
   if(theme === 'dark') document.documentElement.dataset.theme = 'dark';
   else delete document.documentElement.dataset.theme;
   const btn = $('themeBtn');
-  if(btn) btn.textContent = theme === 'dark' ? '☀' : '☾';
+  if(btn) btn.textContent = theme === 'dark' ? '☼' : '☾';
 }
 function initTheme(){
   let saved = null;

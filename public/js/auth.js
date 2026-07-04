@@ -107,11 +107,11 @@ function authSuccess(){
   const resume = pendingAction;
   closeAuthModal();
   authListeners.forEach(cb=>{ try{ cb(); }catch(e){} });
-  if(resume==='search'){
-    // The button may be disabled (greyed) from a signed-out estimate run —
-    // a disabled button silently swallows .click(), so re-arm it first.
-    if(typeof markResultsStale==='function') markResultsStale();
-    $('searchBtn').click();
+  if(resume==='search' && typeof resumePendingSearch==='function'){
+    // rewards.js decides how to resume: by-airline goes straight to the
+    // live availability search (the Search button only estimates now),
+    // by-airport re-fires the Search button after re-arming it.
+    resumePendingSearch();
   }
   // 'member' needs no explicit resume: the member module's onAuthChanged
   // listener reloads its data whenever a sign-in succeeds.

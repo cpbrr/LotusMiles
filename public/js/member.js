@@ -161,7 +161,7 @@ function tierBar(label, value, target, unit, gold){
       </div>
       <div class="tbar">
         <div class="tbar-fill${fillCls}" style="width:${pct.toFixed(1)}%"></div>
-        <span class="tbar-plane" style="left:${pct.toFixed(1)}%">✈</span>
+        <span class="tbar-plane" style="left:${pct.toFixed(1)}%">●</span>
       </div>
     </div>`;
 }
@@ -208,17 +208,17 @@ function renderMemberOverview(){
   let html = `
     <div class="mstat-grid">
       <div class="mstat">
-        <div class="l">💠 Available miles</div>
+        <div class="l">Available miles</div>
         <div class="v">${fmtNum(s.availableBonusMiles)}</div>
         <div class="s">redeemable now</div>
       </div>
       <div class="mstat">
-        <div class="l">📈 Qualifying miles</div>
+        <div class="l">Qualifying miles</div>
         <div class="v">${fmtNum(s.totalQualifyingMiles)}</div>
         <div class="s">period ends ${prettyDate(s.currentQualifyingPeriodEndDate)}</div>
       </div>
       <div class="mstat">
-        <div class="l">🧭 Qualifying segments</div>
+        <div class="l">Qualifying segments</div>
         <div class="v">${fmtNum(s.totalQualifyingSegments)}</div>
         <div class="s">this qualifying period</div>
       </div>
@@ -247,7 +247,7 @@ function renderMemberOverview(){
   const defaultGoal = (maintainDone && upgrade) ? 'upgrade' : 'maintain';
   html += `
     <div class="mpanel">
-      <h3>🏅 Tier progress</h3>
+      <h3>Tier progress</h3>
       <p class="sub">Qualifying period ${prettyDate(s.currentQualifyingPeriodStartDate)} – ${prettyDate(s.currentQualifyingPeriodEndDate)} · reach the miles <em>or</em> the segments target, whichever comes first.</p>
       <div class="tier-tabs" id="tierTabs">
         <button type="button" data-goal="maintain" class="${defaultGoal==='maintain'?'active':''}">Keep ${escapeHtml(s.currentTier||'tier')}</button>
@@ -260,7 +260,7 @@ function renderMemberOverview(){
   // Million Miler
   html += `
     <div class="mpanel">
-      <h3>🌏 Million Miler</h3>
+      <h3>Million Miler</h3>
       ${progBar('Lifetime qualifying miles', mmMiles, mmTarget,
         { note:`${fmtNum(s.neededMilesToMM)} miles to go · total lifetime miles (incl. bonus): ${fmtNum(s.totalLifetimeMiles)}` })}
     </div>`;
@@ -269,7 +269,7 @@ function renderMemberOverview(){
   if(exp.length){
     html += `
       <div class="mpanel">
-        <h3>⏳ Miles expiring</h3>
+        <h3>Miles expiring</h3>
         <table class="mtable">
           <thead><tr><th>Miles</th><th>Expire on</th></tr></thead>
           <tbody>
@@ -285,7 +285,7 @@ function renderMemberOverview(){
   // Travel snapshot (personalAchieve)
   html += `
     <div class="mpanel">
-      <h3>✈️ Last ${fmtNum(ach.periodRangeByMonth||12)} months</h3>
+      <h3>Last ${fmtNum(ach.periodRangeByMonth||12)} months</h3>
       <div class="mstat-grid" style="margin-bottom:0;">
         <div class="mstat"><div class="l">Trips</div><div class="v">${fmtNum(ach.totalItinerary)}</div></div>
         <div class="mstat"><div class="l">Airports visited</div><div class="v">${fmtNum(ach.totalAirport)}</div></div>
@@ -297,7 +297,7 @@ function renderMemberOverview(){
   if(p.mgmInviteLink){
     html += `
       <div class="mpanel">
-        <h3>🤝 Invite a friend</h3>
+        <h3>Invite a friend</h3>
         <p class="sub">Share your enrolment link — referred sign-ups can earn you bonus miles.</p>
         <div class="invite-box">
           <input type="text" readonly value="${escapeHtml(p.mgmInviteLink)}" id="mgmLinkInput">
@@ -345,7 +345,7 @@ function renderMemberProfile(){
 
   $('memberProfile').innerHTML = `
     <div class="mpanel">
-      <h3>👤 Personal information</h3>
+      <h3>Personal information</h3>
       <div class="info-grid">
         ${infoRow('Full name', escapeHtml(`${p.title?p.title+' ':''}${p.embossedName||''}`))}
         ${infoRow('Date of birth', prettyDate(p.dateOfBirth))}
@@ -355,7 +355,7 @@ function renderMemberProfile(){
       </div>
     </div>
     <div class="mpanel">
-      <h3>🛂 Travel document</h3>
+      <h3>Travel document</h3>
       <div class="info-grid">
         ${infoRow('Type', docType)}
         ${infoRow('Number', escapeHtml(doc.personalId||p.identityCardNumber||''))}
@@ -364,7 +364,7 @@ function renderMemberProfile(){
       </div>
     </div>
     <div class="mpanel">
-      <h3>✉️ Contact</h3>
+      <h3>Contact</h3>
       <div class="info-grid">
         ${infoRow('Email', `${email}${emailStatus}`)}
         ${infoRow('Phone', escapeHtml(phone))}
@@ -372,7 +372,7 @@ function renderMemberProfile(){
       </div>
     </div>
     <div class="mpanel">
-      <h3>🗂 Account</h3>
+      <h3>Account</h3>
       <div class="info-grid">
         ${infoRow('Membership no.', escapeHtml(p.mainIdentifier||s.identifierNo||''))}
         ${infoRow('Status', `<span class="${p.status==='A'?'badge-ok':'badge-warn'}">${escapeHtml(p.statusName||s.customerStatusName||'')}</span>`)}
@@ -400,7 +400,7 @@ function flightRowHtml(f){
     <div class="${f.flown?'fbubble-flown':''}">
       <div class="fbubble-route">
         <span class="ap">${escapeHtml(f.departAirport||'')}</span>
-        <span class="arrow"><span>✈</span></span>
+        <span class="arrow"><span>→</span></span>
         <span class="ap">${escapeHtml(f.arrivalAirport||'')}</span>
       </div>
       <div class="fbubble-sub">
@@ -501,7 +501,7 @@ function aircraftName(code){
   if(!code) return '';
   return AIRCRAFT_NAMES[String(code).toUpperCase()] || String(code);
 }
-function segChip(icon, text){ return `<span class="fchip">${icon} ${text}</span>`; }
+function segChip(text){ return `<span class="fchip">${text}</span>`; }
 
 function renderBookingDetail(resv, bag){
   const r = resv && resv.data && resv.data.reservation;
@@ -517,10 +517,10 @@ function renderBookingDetail(resv, bag){
     segs.forEach(sg=>{
       const dep = splitIsoDT(sg.departureDateTime), arr = splitIsoDT(sg.arrivalDateTime);
       const chips = [
-        sg.departureTerminalName ? segChip('🛫', `Terminal ${escapeHtml(sg.departureTerminalName)}`) : '',
-        sg.arrivalTerminalName ? segChip('🛬', `Terminal ${escapeHtml(sg.arrivalTerminalName)}`) : '',
-        sg.airEquipmentCode ? segChip('✈️', escapeHtml(aircraftName(sg.airEquipmentCode))) : '',
-        sg.flightTime ? segChip('⏱', durationStr(sg.flightTime)) : '',
+        sg.departureTerminalName ? segChip(`Dep terminal ${escapeHtml(sg.departureTerminalName)}`) : '',
+        sg.arrivalTerminalName ? segChip(`Arr terminal ${escapeHtml(sg.arrivalTerminalName)}`) : '',
+        sg.airEquipmentCode ? segChip(escapeHtml(aircraftName(sg.airEquipmentCode))) : '',
+        sg.flightTime ? segChip(durationStr(sg.flightTime)) : '',
       ].filter(Boolean).join('');
       html += `
         <div class="fseg">
@@ -605,7 +605,9 @@ const TXN_FILTERS = [
   { id:'promo',  label:'Promotions' },
   { id:'spent',  label:'Spent' },
 ];
-const TXN_ICONS = { flight:'✈️', promo:'🎁', spent:'💸' };
+// Text markers, not emoji: + for miles in, − for miles out (the row's
+// title already says whether it was a flight or a promotion).
+const TXN_ICONS = { flight:'+', promo:'+', spent:'−' };
 
 async function initTransactionsTab(forceRefresh){
   if(txnState.loading) return;

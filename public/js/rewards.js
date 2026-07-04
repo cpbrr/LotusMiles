@@ -582,7 +582,7 @@ function renderFlightOptionsHtml(opts, iata, emptyMessage, connectInfo){
       if(best){
         const overnight=isOvernightLayover(optionArrivalTime(o), best.dep);
         footer = `<div class="connect-layover${overnight?' overnight':''}">`
-          + `${overnight?'⚠️ Overnight — ':''}${durationStr(best.mins)} layover before next flight${connectInfo.airportLabel?` · ${connectInfo.airportLabel}`:''}`
+          + `${overnight?'Overnight — ':''}${durationStr(best.mins)} layover before next flight${connectInfo.airportLabel?` · ${connectInfo.airportLabel}`:''}`
           + `</div>`;
       }
     }
@@ -677,20 +677,53 @@ function resetSearchButtonState(){
   btn.classList.remove('search-stale');
 }
 
-/* ---- mode toggle ---- */
+/* ---- mode toggle ----
+   Four sub-sections share the Redeem Miles page: the upgrade and baggage
+   calculators (implemented in extras.js), and the two reward-flight search
+   modes. 'airport' is currently hidden in the markup pending more polish —
+   all its code stays live behind the hidden button. */
 let _mode='airline';
 function searchMode(){ return _mode; }
+
+// Default route everywhere: Vietnam Airlines, Hanoi -> Ho Chi Minh City.
+// Only fills empty fields, so it never overrides a user's own picks (or a
+// carried-over route) when applyMode re-runs.
+function applyFlightDefaults(){
+  if(searchMode()!=='airline' || $('airline').value) return;
+  if(!setSelectValue('airline','VN')) return;
+  populateAirlineFirstOrigin('VN');
+  if(setSelectValue('origin','HAN')){
+    populateAirlineFirstDestination('VN','HAN');
+    setSelectValue('destination','SGN');
+  }
+}
+
 function applyMode(){
-  resetSearchButtonState();
   const mode=searchMode();
+  const isFlights = mode==='airline' || mode==='airport';
+  $('areaFlights').style.display = isFlights ? '' : 'none';
+  $('areaUpgrade').style.display = mode==='upgrade' ? '' : 'none';
+  $('areaBaggage').style.display = mode==='baggage' ? '' : 'none';
+  if(mode==='upgrade'){
+    if(!upgradeInitDone) initUpgradeTab();
+    applyRouteContextToUpgrade();
+    return;
+  }
+  if(mode==='baggage'){
+    if(!baggageInitDone) initBaggageTab();
+    applyRouteContextToBaggage();
+    return;
+  }
+  resetSearchButtonState();
   $('routeAirlinesInfo').textContent='';
   $('airportOptions').style.display = mode==='airport' ? '' : 'none';
   if(mode==='airline'){
     $('airlineField').style.display='';
     populateAirlineSelectMaster();
-    $('modeHint').textContent='Pick the airline first, then its origin and destination airports.';
+    $('modeHint').textContent='Pick the airline first, then its origin and destination airports. Search shows the estimated cost first — finding live reward seats requires signing in.';
     $('origin').innerHTML='<option value="">Select airline first</option>'; $('origin').disabled=true;
     $('destination').innerHTML='<option value="">Select airline first</option>'; $('destination').disabled=true;
+    applyFlightDefaults();
   }else{
     $('airlineField').style.display='none';
     $('modeHint').textContent='Pick any origin and destination — every cached airline flying it, up to the selected stop limit, is checked.';
@@ -707,6 +740,13 @@ document.querySelectorAll('#modeSeg button').forEach(b=>{
     applyMode();
   });
 });
+
+// Called by showTab('rewards') so a route searched before leaving the page
+// still carries into whichever calculator sub-section is active on return.
+function onRewardsTabShown(){
+  if(searchMode()==='upgrade' && upgradeInitDone) applyRouteContextToUpgrade();
+  if(searchMode()==='baggage' && baggageInitDone) applyRouteContextToBaggage();
+}
 
 $('airline').addEventListener('change', e=>{
   if(searchMode()!=='airline')return;
@@ -836,17 +876,22 @@ $('searchBtn').addEventListener('click', async ()=>{
   setStatus('');
   const departureDate=$('departureDate').value;
   if(!departureDate){ setStatus('Select a departure date','error'); return; }
+
   if(searchMode()==='airline'){
-    // Every by-airline search leads with the public redemption-cost
-    // estimate (no token needed). Signed-out visitors get just the
-    // estimate — the button greys out until a field changes, and the
-    // estimate's own CTA routes them through sign-in to the full search.
+    // By-airline Search only shows the public redemption-cost estimate —
+    // signed in or not. The estimate's own "Find reward flights" button is
+    // what fires the live availability search (signing in first if needed),
+    // so a signed-in visitor who just wants pricing never burns a live
+    // search call. The button greys out until a field changes.
     let payload; try{ payload=buildPayload(); }catch(e){ setStatus(e.message,'error'); return; }
     runEstimate(payload.airlineCode, payload.segments[0].origin, payload.segments[0].destination, departureDate);
     setRouteContext({ iata: payload.airlineCode, origin: payload.segments[0].origin,
                       destination: payload.segments[0].destination, date: departureDate });
-    if(!token()){ markResultsFresh(); return; }
-  }else if(!token()){ openAuthModal('search'); return; }
+    markResultsFresh();
+    return;
+  }
+
+  if(!token()){ openAuthModal('search'); return; }
   $('searchBtn').disabled=true;
   $('searchBtn').style.display='none';
   $('cancelSearchBtn').style.display='flex';
@@ -854,25 +899,12 @@ $('searchBtn').addEventListener('click', async ()=>{
   currentSearchAbort=abortController;
   let completedOk=false;
   try{
-    if(searchMode()==='airline'){
-      let payload; try{payload=buildPayload();}catch(e){ setStatus(e.message,'error'); return; }
-      setStatus('Searching…');
-      const res=await callSearch(payload.airlineCode,payload.segments[0].origin,payload.segments[0].destination,departureDate,abortController.signal);
-      if(!res.ok){ setStatus(`Search failed: ${res.error}`,'error'); return; }
-      const sec=document.createElement('details'); sec.className='result-section'; sec.open=true;
-      sec.innerHTML=`<summary class="section-title">${routeTitle(payload.segments[0].origin,payload.segments[0].destination)} <span class="muted">· ${airlineLabel(payload.airlineCode)}</span></summary>`+
-        `<div class="section-body">`+buildSegmentCardsHtml(res.json,payload.airlineCode)+`</div>`;
-      $('results').appendChild(sec);
-      setStatus('');
-      completedOk=true;
-    }else{
-      const origin=$('origin').value, destination=$('destination').value;
-      if(!origin||!destination){ setStatus('Select origin and destination','error'); return; }
-      setStatus('Searching…');
-      await runAirportFirstSearch(origin,destination,departureDate,abortController.signal);
-      setStatus('');
-      completedOk=true;
-    }
+    const origin=$('origin').value, destination=$('destination').value;
+    if(!origin||!destination){ setStatus('Select origin and destination','error'); return; }
+    setStatus('Searching…');
+    await runAirportFirstSearch(origin,destination,departureDate,abortController.signal);
+    setStatus('');
+    completedOk=true;
   }catch(e){
     if(e && e.name==='AbortError') setStatus('Search cancelled.');
     else if(e instanceof AuthExpiredError) setStatus401();
@@ -888,6 +920,44 @@ $('searchBtn').addEventListener('click', async ()=>{
 $('cancelSearchBtn').addEventListener('click', ()=>{
   if(currentSearchAbort) currentSearchAbort.abort();
 });
+
+// The live by-airline availability search — one call, one route, so the
+// result renders as a plain section (no collapsible wrapper) and skips the
+// most-efficient highlight, which only means something when several
+// candidate itineraries compete.
+async function runFlightSearch(){
+  let payload; try{ payload=buildPayload(); }catch(e){ setStatus(e.message,'error'); return; }
+  const departureDate=$('departureDate').value;
+  if(!departureDate){ setStatus('Select a departure date','error'); return; }
+  $('results').innerHTML='';
+  setStatus('Searching…');
+  $('estimateFindBtn').disabled=true;
+  const abortController=new AbortController();
+  currentSearchAbort=abortController;
+  try{
+    const res=await callSearch(payload.airlineCode,payload.segments[0].origin,payload.segments[0].destination,departureDate,abortController.signal);
+    if(!res.ok){ setStatus(`Search failed: ${res.error}`,'error'); return; }
+    const sec=document.createElement('div'); sec.className='result-section';
+    sec.innerHTML=`<div class="section-head"><span class="section-title">${routeTitle(payload.segments[0].origin,payload.segments[0].destination)} <span class="muted">· ${airlineLabel(payload.airlineCode)}</span></span></div>`+
+      `<div class="section-body">`+buildSegmentCardsHtml(res.json,payload.airlineCode)+`</div>`;
+    $('results').appendChild(sec);
+    setStatus('');
+  }catch(e){
+    if(e && e.name==='AbortError') setStatus('Search cancelled.');
+    else if(e instanceof AuthExpiredError) setStatus401();
+    else setStatus('Network error: '+e.message,'error');
+  }finally{
+    $('estimateFindBtn').disabled=false;
+    currentSearchAbort=null;
+  }
+}
+
+// Resumes the flow after a sign-in triggered by the 'search' pendingAction
+// (called from authSuccess in auth.js).
+function resumePendingSearch(){
+  if(searchMode()==='airline'){ runFlightSearch(); }
+  else { markResultsStale(); $('searchBtn').click(); }
+}
 
 function routeTitle(o,d){ return `${o} → ${d}`; }
 
@@ -1123,7 +1193,6 @@ function renderOptionCard(opt, iata, footerHtml, isMostEfficient){
           <div class="sub">${dayLabel(l.departureDate)}</div>
         </div>
         <div class="path">
-          <div class="plane">✈</div>
           <div class="line"></div>
           <div class="badge">${dur||'Direct'}</div>
         </div>
@@ -1168,21 +1237,23 @@ function renderOptionCard(opt, iata, footerHtml, isMostEfficient){
   const cabinLabels = {economy:'Economy', premium_economy:'Premium Economy', business:'Business'};
 
   return `<div class="flight${isMostEfficient?' efficient':''}">
-    <div class="flight-main">${isMostEfficient?'<div class="efficient-badge">⭐ Most efficient</div>':''}${legsHtml}${footerHtml||''}</div>
+    <div class="flight-main">${isMostEfficient?'<div class="efficient-badge">Most efficient</div>':''}${legsHtml}${footerHtml||''}</div>
     <div class="classes">
       ${cabinOrder.map(cab=>cell(byCabin[cab], cab, cabinLabels[cab])).join('')}
     </div>
   </div>`;
 }
 
+// By-airline results: no most-efficient highlight — that comparison only
+// means something in the by-airport search, where several candidate
+// itineraries compete.
 function buildSegmentCardsHtml(json, iata){
   const segments=(json.data&&json.data.itneary)||[];
   if(!segments.length) return '<div class="empty-row">No results returned.</div>';
   return segments.map(seg=>{
     const flights=seg.flightList||[];
     if(seg.isNoSeatAvailable||!flights.length) return '<div class="empty-row">No award seats found for this route / date.</div>';
-    const mostEfficient=findMostEfficientOption(flights);
-    return flights.map(f=>renderOptionCard(f, iata, null, f===mostEfficient)).join('');
+    return flights.map(f=>renderOptionCard(f, iata, null, false)).join('');
   }).join('');
 }
 
@@ -1301,15 +1372,18 @@ function renderEstimateResult(json, iata){
   $('estimateCabins').innerHTML = `<div class="estimate-classes">${cabinOrder.map(c=>estimateCabinCell(cabins[c], c, cabinLabels[c])).join('')}</div>`;
 
   const seasonEl=$('estimateSeason');
-  if(season==='peak'){ seasonEl.textContent='⚠ Peak season'; seasonEl.className='estimate-season peak'; }
+  if(season==='peak'){ seasonEl.textContent='Peak season'; seasonEl.className='estimate-season peak'; }
   else if(season==='regular'){ seasonEl.textContent='Regular season'; seasonEl.className='estimate-season regular'; }
   else{ seasonEl.textContent=''; seasonEl.className='estimate-season'; }
 
-  // The CTA only matters for signed-out visitors — a signed-in search
-  // already renders the real availability right below the estimate.
+  // The CTA is the ONLY way to fire the live availability search — signed
+  // in or not — so someone who just wants the pricing never triggers one.
   const anyMiles = cabinOrder.some(c=>cabins[c]!=null);
-  $('estimateFindBtn').style.display = (anyMiles && !token()) ? '' : 'none';
+  $('estimateFindBtn').style.display = anyMiles ? '' : 'none';
   $('estimateStatus').textContent = anyMiles ? '' : 'This route returned no redemption cost information.';
 }
 
-$('estimateFindBtn').addEventListener('click', ()=>{ openAuthModal('search'); });
+$('estimateFindBtn').addEventListener('click', ()=>{
+  if(!token()){ openAuthModal('search'); return; }
+  runFlightSearch();
+});

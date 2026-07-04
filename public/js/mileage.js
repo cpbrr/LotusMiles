@@ -47,6 +47,20 @@ async function initMileageTab(){
   mDatePicker.setValue(d, {silent:true});
   await loadMileageCacheStatus();
   await Promise.all([loadMCarriers(), loadMReservedAccounts()]);
+  await applyMileageDefaults();
+}
+
+// Default route on first open: Vietnam Airlines, Hanoi -> Ho Chi Minh City.
+// Only fills empty fields — never overrides a carried-over route or the
+// user's own picks.
+async function applyMileageDefaults(){
+  if($('mCarrier').value || !mCarriersList.some(c=>c.code==='VN')) return;
+  if(!setSelectValue('mCarrier','VN')) return;
+  await Promise.all([loadMBookingClasses('VN'), loadMOrigins('VN')]);
+  if(setSelectValue('mOrigin','HAN')){
+    await loadMDestinationsFor('VN','HAN');
+    setSelectValue('mDestination','SGN');
+  }
 }
 
 async function loadMileageCacheStatus(){
@@ -213,8 +227,8 @@ function findNumericField(obj, keys){
   }
   return null;
 }
-function statCard(icon,label,val){
-  return `<div class="stat-card"><div class="stat-label"><span class="stat-icon">${icon}</span>${label}</div><div class="stat-value">${val==null?'—':val.toLocaleString()}</div></div>`;
+function statCard(label,val){
+  return `<div class="stat-card"><div class="stat-label">${label}</div><div class="stat-value">${val==null?'—':val.toLocaleString()}</div></div>`;
 }
 function renderMileageResult(json){
   const distance=findNumericField(json,['distance','flightDistance','mileage','miles']);
@@ -224,9 +238,9 @@ function renderMileageResult(json){
     <div class="section-title" style="margin-top:22px;">Result</div>
     <p class="muted" style="margin:4px 0 4px;">Estimates are indicative only, valid at the time of calculation.</p>
     <div class="stat-grid">
-      ${statCard('✈️','Flight distance',distance)}
-      ${statCard('➕','Bonus miles',rewardMiles)}
-      ${statCard('🌐','Qualifying miles',qualifyingMiles)}
+      ${statCard('Flight distance',distance)}
+      ${statCard('Bonus miles',rewardMiles)}
+      ${statCard('Qualifying miles',qualifyingMiles)}
     </div>`;
 }
 

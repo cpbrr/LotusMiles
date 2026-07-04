@@ -21,7 +21,7 @@ api/index.py         all /api/* routes — Vercel Python serverless function
 server.py            local dev server (serves public/ + the same API; not deployed)
 vercel.json          Vercel routing, function config, security headers
 public/
-  index.html         single-page UI (My Lotusmiles / Award Search / Miles Calculator)
+  index.html         single-page UI (My Lotusmiles / Earn Miles / Redeem Miles)
   css/app.css        design system — light (VNA navy+gold) & dark themes
   js/                utils, components, auth, rewards, mileage, member, main
 data/
@@ -159,11 +159,13 @@ python -m unittest discover tests
   Promotions / Spent; expanding a flight row lazily fetches its qualifying
   miles, segments, itinerary and ticket number from the per-transaction
   detail API.
-- **Award Search** — by-airline or by-airport (multi-carrier, multi-stop)
+- **Redeem Miles** — reward-flight search (by airline; the multi-carrier
+  by-airport mode is built but hidden pending polish), plus upgrade-cost and
+  excess-baggage calculators as sub-sections. Flight search is by-airline or by-airport (multi-carrier, multi-stop)
   SkyTeam award availability, with a Google-Flights-style airlines filter
   (select-all switch + per-airline "Only"), a persistent carrier-priority
   order that ranks results, layover windows, and overnight-connection flags.
-- **Miles Calculator** — accrual estimates on partner/alliance carriers,
+- **Earn Miles** — accrual estimates on partner/alliance carriers,
   public API, no login needed.
 - Searchable dropdowns everywhere, light/dark theme toggle (persisted).
 
