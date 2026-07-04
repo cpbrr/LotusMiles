@@ -47,20 +47,6 @@ async function initMileageTab(){
   mDatePicker.setValue(d, {silent:true});
   await loadMileageCacheStatus();
   await Promise.all([loadMCarriers(), loadMReservedAccounts()]);
-  await applyMileageDefaults();
-}
-
-// Default route on first open: Vietnam Airlines, Hanoi -> Ho Chi Minh City.
-// Only fills empty fields — never overrides a carried-over route or the
-// user's own picks.
-async function applyMileageDefaults(){
-  if($('mCarrier').value || !mCarriersList.some(c=>c.code==='VN')) return;
-  if(!setSelectValue('mCarrier','VN')) return;
-  await Promise.all([loadMBookingClasses('VN'), loadMOrigins('VN')]);
-  if(setSelectValue('mOrigin','HAN')){
-    await loadMDestinationsFor('VN','HAN');
-    setSelectValue('mDestination','SGN');
-  }
 }
 
 async function loadMileageCacheStatus(){
@@ -88,7 +74,8 @@ async function loadMCarriers(){
     const r=await fetch('/api/mileage/carriers');
     const j=await r.json();
     if(!r.ok||j.error){ setSelectOptions($('mCarrier'),'<option value="">Failed to load</option>',true); setMStatus(j.message||'Failed to load carriers','error'); return; }
-    mCarriersList=j.data||[];
+    // Vietnam Airlines pinned to the top of the carrier list.
+    mCarriersList=pinPreferredCodes(j.data||[], ['VN']);
     const sel=$('mCarrier');
     sel.innerHTML='<option value="">Select carrier…</option>';
     mCarriersList.forEach(c=>{
@@ -138,7 +125,7 @@ async function loadMOrigins(iata){
     const r=await fetch(`/api/mileage/origins?airlineCode=${encodeURIComponent(iata)}`);
     const j=await r.json();
     if(!r.ok||j.error){ setSelectOptions($('mOrigin'),'<option value="">Failed to load</option>',true); setMStatus(j.message||'Failed to load origins','error'); return; }
-    const list=j.data||[];
+    const list=pinPreferredCodes(j.data||[], PREFERRED_AIRPORT_CODES);
     const sel=$('mOrigin');
     sel.innerHTML=list.length?'<option value="">Select origin</option>':'<option value="">No origins found</option>';
     list.forEach(a=>{ const opt=document.createElement('option'); opt.value=a.code; opt.textContent=`${a.label} (${a.code})`; sel.appendChild(opt); });
@@ -163,7 +150,7 @@ async function loadMDestinationsFor(iata, origin){
     const r=await fetch(`/api/mileage/destinations?airlineCode=${encodeURIComponent(iata)}&origin=${encodeURIComponent(origin)}`);
     const j=await r.json();
     if(!r.ok||j.error){ setSelectOptions($('mDestination'),'<option value="">Failed to load</option>',true); setMStatus(j.message||'Failed to load destinations','error'); return; }
-    const list=j.data||[];
+    const list=pinPreferredCodes(j.data||[], PREFERRED_AIRPORT_CODES);
     const sel=$('mDestination');
     sel.innerHTML=list.length?'<option value="">Select destination</option>':'<option value="">This carrier has no destinations from this origin</option>';
     list.forEach(a=>{ const opt=document.createElement('option'); opt.value=a.code; opt.textContent=`${a.label} (${a.code})`; sel.appendChild(opt); });
