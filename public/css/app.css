@@ -583,11 +583,11 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.09);--tier-bg-b:rgba(213,171,76,.16);-
 
 /* ---- award-search redemption estimate (public, no login) ----
    Reuses the exact .cabin economy/premium_economy/business gradients from
-   the real search results above, just laid out as a standalone row instead
-   of nested inside a .flight card, so it visually matches once the user
-   does sign in and search. */
-.estimate-panel{margin-top:12px;padding:14px 16px;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius-sm);box-shadow:var(--shadow-1);}
-.estimate-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap;}
+   the real search results above, rendered inline in the search card (no
+   extra bordered box) so it reads as part of the form, and visually matches
+   the results once the user does sign in and search. */
+.estimate-area{margin:12px 6px 2px;}
+.estimate-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 10px;flex-wrap:wrap;}
 .estimate-title{font-size:13.5px;font-weight:700;}
 .estimate-season{font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;}
 .estimate-season.peak{color:var(--red);background:rgba(204,61,77,.1);border:1px solid rgba(204,61,77,.3);}
@@ -1075,6 +1075,24 @@ details.debug[open] > summary::before{content:"▾ ";}
 }
 .txn-more:hover{color:var(--primary-2);border-color:var(--primary);}
 .txn-note{font-size:11.5px;color:var(--muted-2);margin:10px 2px 0;}
+
+/* ---- upgrade / baggage calculator result rows ----
+   Stacked full-width bars, label left / miles right, tinted with the same
+   cabin palette the award-search cells use (gold = into Business, purple =
+   into Premium Economy, teal = baggage/economy services). */
+.xcalc-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px;flex-wrap:wrap;}
+.xcalc-route{font-size:14px;font-weight:700;}
+.xcalc-sub{font-size:12px;color:var(--muted);margin-bottom:10px;}
+.xrow{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  border-radius:12px;padding:16px 20px;margin-bottom:10px;color:#fff;box-shadow:var(--shadow-1);
+}
+.xrow.to-b{background:linear-gradient(90deg,var(--cabin-biz-1),var(--cabin-biz-2));}
+.xrow.to-p{background:linear-gradient(90deg,var(--cabin-pey-1),var(--cabin-pey-2));}
+.xrow.bag{background:linear-gradient(90deg,var(--cabin-eco-1),var(--cabin-eco-2));}
+.xrow-label{font-size:14px;font-weight:700;color:rgba(255,255,255,.95);min-width:0;overflow-wrap:anywhere;}
+.xrow-miles{font-size:22px;font-weight:800;letter-spacing:-.3px;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.xrow-miles small{font-size:12px;font-weight:600;color:rgba(255,255,255,.8);}
 
 /* ---- site footer ---- */
 .site-footer{

@@ -101,15 +101,31 @@ function toOptionList(map){ return Object.values(map).map(a=>({code:a.code,label
 const PRIORITY_STORAGE_KEY = 'lmh-carrier-priority';
 const PRIORITY_ENABLED_KEY = 'lmh-carrier-priority-enabled';
 let carrierPriority = [];
-let priorityEnabled = true;
+let priorityEnabled = false;
+
+// Default ranking: Vietnam Airlines first, then carriers by how close their
+// home base is to Vietnam (XiamenAir/China Airlines/Garuda before the Middle
+// East, then Europe, with the Americas last). Codes not listed here (new
+// cache entries) append after, alphabetically.
+const DEFAULT_CARRIER_ORDER = ['VN','MF','CI','GA','ME','RO','SK','AF','KL','VS','UX','AR'];
+function defaultCarrierRank(code){
+  const i = DEFAULT_CARRIER_ORDER.indexOf(code);
+  return i===-1 ? DEFAULT_CARRIER_ORDER.length : i;
+}
+function sortByDefaultOrder(codes){
+  return codes.slice().sort((a,b)=>
+    (defaultCarrierRank(a)-defaultCarrierRank(b)) || airlineName(a).localeCompare(airlineName(b)));
+}
 
 function loadCarrierPriority(){
   try{
     const raw = localStorage.getItem(PRIORITY_STORAGE_KEY);
     const arr = raw ? JSON.parse(raw) : null;
     carrierPriority = Array.isArray(arr) ? arr.filter(c=>typeof c==='string') : [];
-    priorityEnabled = localStorage.getItem(PRIORITY_ENABLED_KEY) !== '0';
-  }catch(e){ carrierPriority = []; priorityEnabled = true; }
+    // Ordering is opt-in: only enabled when the user explicitly switched it
+    // on before (the default order still decides fetch order when off).
+    priorityEnabled = localStorage.getItem(PRIORITY_ENABLED_KEY) === '1';
+  }catch(e){ carrierPriority = []; priorityEnabled = false; }
   updatePriorityBtnState();
 }
 function saveCarrierPriority(){
@@ -123,12 +139,13 @@ function updatePriorityBtnState(){
   if(btn) btn.classList.toggle('active', priorityEnabled);
 }
 // Keep the priority list in sync with whatever airlines are actually cached:
-// new codes are appended (alphabetically) at the bottom, stale codes drop out.
+// new codes slot in per the default distance-to-Vietnam ranking, stale codes
+// drop out. A user with no saved custom order gets the full default ranking.
 function refreshPriorityCodes(){
   const cached = allCachedAirlineCodes();
   const cachedSet = new Set(cached);
   const kept = carrierPriority.filter(c=>cachedSet.has(c));
-  const missing = cached.filter(c=>!kept.includes(c)).sort((a,b)=>airlineName(a).localeCompare(airlineName(b)));
+  const missing = sortByDefaultOrder(cached.filter(c=>!kept.includes(c)));
   const next = kept.concat(missing);
   if(JSON.stringify(next)!==JSON.stringify(carrierPriority)){
     carrierPriority = next;
@@ -142,10 +159,12 @@ function priorityRank(iata){
 }
 // A path's priority = the priority of its *worst* airline: an itinerary is
 // only as attractive as the least-preferred carrier you'd have to fly on it.
-// When priority ordering is toggled off this returns 0 for everything, so
-// sorts fall back to their secondary keys (fewest legs).
+// With the toggle off (the default), the built-in distance-to-Vietnam order
+// still applies — Vietnam Airlines itineraries first, Americas-based
+// carriers last; the toggle only switches to the user's custom ranking
+// (and shows the "Priority #n" chips).
 function pathPriorityRank(path){
-  if(!priorityEnabled) return 0;
+  if(!priorityEnabled) return Math.max(...path.map(e=>defaultCarrierRank(e.iata)));
   return Math.max(...path.map(e=>priorityRank(e.iata)));
 }
 
@@ -186,7 +205,7 @@ function initPriorityPanel(){
     </div>
     <p class="pri-desc" style="padding-top:8px;">Drag rows (or use the arrows) to rank carriers from most to least preferred. Itineraries using your top carriers appear first — nothing is hidden.</p>
     <div class="pri-list"></div>
-    <button type="button" class="btn pri-reset">Reset to alphabetical</button>`;
+    <button type="button" class="btn pri-reset">Reset to default order</button>`;
   priorityPanelApi = createFloatingPanel($('priorityBtn'), panel, {
     width: 340,
     onOpen(){ renderPriorityList(); },
@@ -242,7 +261,7 @@ function initPriorityPanel(){
   });
 
   panel.querySelector('.pri-reset').addEventListener('click', ()=>{
-    carrierPriority = allCachedAirlineCodes().sort((a,b)=>airlineName(a).localeCompare(airlineName(b)));
+    carrierPriority = sortByDefaultOrder(allCachedAirlineCodes());
     priorityChanged();
   });
 }
@@ -679,7 +698,7 @@ function applyMode(){
     refreshMaxStopsOptions(null,null);
   }
   refreshCacheStatusUI();
-  maybeRunEstimate();
+  refreshEstimateOffer();
 }
 document.querySelectorAll('#modeSeg button').forEach(b=>{
   b.addEventListener('click', ()=>{
@@ -693,22 +712,22 @@ $('airline').addEventListener('change', e=>{
   if(searchMode()!=='airline')return;
   markResultsStale();
   const iata=e.target.value;
-  if(!iata){ $('origin').innerHTML='<option value="">Select airline first</option>'; $('origin').disabled=true; $('destination').innerHTML='<option value="">Select airline first</option>'; $('destination').disabled=true; refreshCacheStatusUI(); maybeRunEstimate(); return; }
+  if(!iata){ $('origin').innerHTML='<option value="">Select airline first</option>'; $('origin').disabled=true; $('destination').innerHTML='<option value="">Select airline first</option>'; $('destination').disabled=true; refreshCacheStatusUI(); refreshEstimateOffer(); return; }
   populateAirlineFirstOrigin(iata);
-  maybeRunEstimate();
+  refreshEstimateOffer();
 });
 $('origin').addEventListener('change', e=>{
   markResultsStale();
   const origin=e.target.value;
   if(searchMode()==='airline'){
     const iata=$('airline').value;
-    if(!origin){ $('destination').innerHTML='<option value="">Select origin first</option>'; $('destination').disabled=true; maybeRunEstimate(); return; }
+    if(!origin){ $('destination').innerHTML='<option value="">Select origin first</option>'; $('destination').disabled=true; refreshEstimateOffer(); return; }
     populateAirlineFirstDestination(iata,origin);
   }else{
     if(!origin){ $('destination').innerHTML='<option value="">Select origin first</option>'; $('destination').disabled=true; return; }
     populateAirportFirstDestination(origin);
   }
-  maybeRunEstimate();
+  refreshEstimateOffer();
 });
 $('destination').addEventListener('change', e=>{
   markResultsStale();
@@ -718,7 +737,7 @@ $('destination').addEventListener('change', e=>{
     refreshMaxStopsOptions(origin,dest);
     updateRouteAirlinesPreview(origin,dest);
   }
-  maybeRunEstimate();
+  refreshEstimateOffer();
 });
 $('maxStops').addEventListener('change', ()=>{
   markResultsStale();
@@ -727,7 +746,7 @@ $('maxStops').addEventListener('change', ()=>{
   const origin=$('origin').value, dest=$('destination').value;
   if(origin&&dest) updateRouteAirlinesPreview(origin,dest);
 });
-$('departureDate').addEventListener('change', maybeRunEstimate);
+$('departureDate').addEventListener('change', refreshEstimateOffer);
 
 $('swapBtn').addEventListener('click', ()=>{
   const a=$('origin').value, b=$('destination').value;
@@ -743,7 +762,7 @@ $('swapBtn').addEventListener('click', ()=>{
   // setSelectValue() assigns .value programmatically, which never fires a
   // native 'change' event, so the field-change hooks above wouldn't otherwise
   // notice the swap.
-  maybeRunEstimate();
+  refreshEstimateOffer();
 });
 
 /* ---- payload ---- */
@@ -815,9 +834,19 @@ let currentSearchAbort=null;
 $('searchBtn').addEventListener('click', async ()=>{
   $('results').innerHTML='';
   setStatus('');
-  if(!token()){ openAuthModal('search'); return; }
   const departureDate=$('departureDate').value;
   if(!departureDate){ setStatus('Select a departure date','error'); return; }
+  if(searchMode()==='airline'){
+    // Every by-airline search leads with the public redemption-cost
+    // estimate (no token needed). Signed-out visitors get just the
+    // estimate — the button greys out until a field changes, and the
+    // estimate's own CTA routes them through sign-in to the full search.
+    let payload; try{ payload=buildPayload(); }catch(e){ setStatus(e.message,'error'); return; }
+    runEstimate(payload.airlineCode, payload.segments[0].origin, payload.segments[0].destination, departureDate);
+    setRouteContext({ iata: payload.airlineCode, origin: payload.segments[0].origin,
+                      destination: payload.segments[0].destination, date: departureDate });
+    if(!token()){ markResultsFresh(); return; }
+  }else if(!token()){ openAuthModal('search'); return; }
   $('searchBtn').disabled=true;
   $('searchBtn').style.display='none';
   $('cancelSearchBtn').style.display='flex';
@@ -1159,13 +1188,11 @@ function buildSegmentCardsHtml(json, iata){
 
 /* ==========================================================================
    Redemption-cost estimate (public API, no sign-in) — By airline mode only.
-   Fires automatically whenever airline + origin + destination + departure
-   date are all filled, so a visitor sees roughly what a route costs in
-   miles before hitting the sign-in wall that the real (token-gated) search
-   requires. Ends in a CTA that either runs the real search directly (already
-   signed in) or opens the sign-in modal first (mirrors the existing 'search'
-   pendingAction flow, which auto-resumes the search after a successful
-   login).
+   Runs as the first step of every by-airline Search press (one call per
+   route+date, cached for the tab's lifetime — never fired by mere field
+   changes). Signed-out visitors get the estimate alone, with a CTA that
+   routes them through the sign-in modal (the existing 'search'
+   pendingAction flow then auto-resumes the full search after login).
    ========================================================================== */
 let estimateAbort = null;
 const estimateResultCache = new Map(); // "iata|origin|dest|date" -> parsed JSON
@@ -1178,13 +1205,11 @@ function hideEstimatePanel(){
   if(estimateAbort){ estimateAbort.abort(); estimateAbort=null; }
 }
 
-// Called after every field that could complete or invalidate the
-// airline+origin+destination+date combo the estimate needs.
-function maybeRunEstimate(){
-  if(searchMode()!=='airline'){ hideEstimatePanel(); return; }
-  const iata=$('airline').value, origin=$('origin').value, destination=$('destination').value, date=$('departureDate').value;
-  if(!iata||!origin||!destination||!date){ hideEstimatePanel(); return; }
-  runEstimate(iata, origin, destination, date);
+// Called after every field change that could invalidate the shown estimate:
+// it no longer matches the current fields, so it simply hides (the next
+// Search press re-runs it — cached routes cost nothing).
+function refreshEstimateOffer(){
+  hideEstimatePanel();
 }
 
 async function runEstimate(iata, origin, destination, date){
@@ -1224,46 +1249,36 @@ async function runEstimate(iata, origin, destination, date){
   }
 }
 
-// The response shape for this endpoint is unconfirmed until tested against
-// the live API (same caveat as the accrual miles-estimator in mileage.js) —
-// this tries a handful of likely shapes: flat {economyMiles,...} fields, a
-// nested {cabinClass,miles} array under a few plausible wrapper keys, or
-// either wrapped in {data:{...}}. Raw JSON stays visible in developer tools
-// so the actual shape can be confirmed and this tightened up later.
-function findEstimateMiles(obj, keys){
-  for(const k of keys){ if(obj[k]!=null && !isNaN(Number(obj[k]))) return Number(obj[k]); }
-  return null;
-}
+// Confirmed live response shape:
+//   data.bookClassList: [{id:"O", bookClassName:"BUSINESS", totalMiles:60000},
+//                        {id:"X", bookClassName:"ECONOMY",  totalMiles:30000}]
+//   data.peakSeason: null | boolean | string
+// Cabins are matched on bookClassName (falling back to the VN fare letter in
+// id); duplicates keep the cheapest.
 function extractEstimateCabins(json){
-  const data=(json&&json.data)||json||{};
+  const data=(json&&json.data)||{};
   const out={economy:null, premium_economy:null, business:null};
-  out.economy         = findEstimateMiles(data, ['economyMiles','economy','ECONOMY','ecoMiles']);
-  out.premium_economy = findEstimateMiles(data, ['premiumEconomyMiles','premiumEconomy','PREMIUM_ECONOMY','peyMiles']);
-  out.business         = findEstimateMiles(data, ['businessMiles','business','BUSINESS','bizMiles']);
-  const list = Array.isArray(data) ? data
-    : (Array.isArray(data.cabinClasses) ? data.cabinClasses
-    : (Array.isArray(data.classes) ? data.classes
-    : (Array.isArray(data.result) ? data.result : null)));
-  if(list){
-    list.forEach(item=>{
-      if(!item||typeof item!=='object') return;
-      const name=String(item.cabinClass||item.cabin||item.classCode||item.name||'').toUpperCase();
-      const miles=findEstimateMiles(item, ['miles','totalMiles','rewardMiles','value','amount']);
-      if(miles==null) return;
-      if(/PREMIUM/.test(name)) out.premium_economy=miles;
-      else if(/BUSINESS|FIRST/.test(name)) out.business=miles;
-      else if(/ECONOMY/.test(name)) out.economy=miles;
-    });
-  }
+  const put=(cab,miles)=>{ if(out[cab]==null||miles<out[cab]) out[cab]=miles; };
+  (data.bookClassList||[]).forEach(item=>{
+    if(!item||typeof item!=='object') return;
+    const miles=Number(item.totalMiles);
+    if(!isFinite(miles)) return;
+    const name=String(item.bookClassName||'').toUpperCase();
+    const id=String(item.id||'').toUpperCase();
+    if(/PREMIUM/.test(name) || (!name && id==='U')) put('premium_economy',miles);
+    else if(/BUSINESS|FIRST/.test(name) || (!name && id==='O')) put('business',miles);
+    else if(/ECONOMY/.test(name) || (!name && id==='X')) put('economy',miles);
+  });
   return out;
 }
 function extractEstimateSeason(json){
-  const data=(json&&json.data)||json||{};
-  if(data.isPeakSeason===true) return 'peak';
-  if(data.isPeakSeason===false) return 'regular';
-  const raw=String(data.seasonName||data.season||data.seasonType||'').toUpperCase();
-  if(/PEAK|CAO\s*ĐIỂM/.test(raw)) return 'peak';
-  if(/REGULAR|LOW|THƯỜNG/.test(raw)) return 'regular';
+  const v=((json&&json.data)||{}).peakSeason;
+  if(v==null) return null;
+  if(v===true) return 'peak';
+  if(v===false) return 'regular';
+  const raw=String(v).toUpperCase();
+  if(/^(Y|YES|TRUE|1)$/.test(raw) || /PEAK|CAO/.test(raw)) return 'peak';
+  if(/^(N|NO|FALSE|0)$/.test(raw) || /REGULAR|LOW|NORMAL|TH/.test(raw)) return 'regular';
   return null;
 }
 
@@ -1290,12 +1305,11 @@ function renderEstimateResult(json, iata){
   else if(season==='regular'){ seasonEl.textContent='Regular season'; seasonEl.className='estimate-season regular'; }
   else{ seasonEl.textContent=''; seasonEl.className='estimate-season'; }
 
+  // The CTA only matters for signed-out visitors — a signed-in search
+  // already renders the real availability right below the estimate.
   const anyMiles = cabinOrder.some(c=>cabins[c]!=null);
-  $('estimateFindBtn').style.display = anyMiles ? '' : 'none';
+  $('estimateFindBtn').style.display = (anyMiles && !token()) ? '' : 'none';
   $('estimateStatus').textContent = anyMiles ? '' : 'This route returned no redemption cost information.';
 }
 
-$('estimateFindBtn').addEventListener('click', ()=>{
-  if(!token()){ openAuthModal('search'); return; }
-  $('searchBtn').click();
-});
+$('estimateFindBtn').addEventListener('click', ()=>{ openAuthModal('search'); });

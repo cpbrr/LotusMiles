@@ -53,6 +53,8 @@
       <button data-tab="member" class="active" type="button">My Lotusmiles</button>
       <button data-tab="rewards" type="button">Award Search</button>
       <button data-tab="mileage" type="button">Miles Calculator</button>
+      <button data-tab="upgrade" type="button">Upgrade Calculator</button>
+      <button data-tab="baggage" type="button">Baggage Calculator</button>
     </nav>
   </div>
 </header>
@@ -199,14 +201,13 @@
     <div class="hint" id="modeHint">Pick the airline first, then its origin and destination airports.</div>
     <div class="route-info" id="routeAirlinesInfo"></div>
 
-    <!-- Redemption-cost preview: public, no sign-in required. Fills in
-         automatically from the fields above once airline + origin +
-         destination + date are all picked (By airline mode only — the
-         estimate API needs a single operating airline, which by-airport
-         mode doesn't pin down until a search actually runs). -->
-    <div class="estimate-panel" id="estimatePanel" style="display:none;">
+    <!-- Redemption-cost preview: public, no sign-in required. Shown as the
+         first part of every by-airline Search press (never fired by mere
+         field changes); signed-out visitors get just this, with a CTA that
+         routes them into sign-in for the full availability search. -->
+    <div class="estimate-area" id="estimatePanel" style="display:none;">
       <div class="estimate-head">
-        <span class="estimate-title">💰 Estimated redemption cost</span>
+        <span class="estimate-title">Estimated redemption cost</span>
         <span class="estimate-season" id="estimateSeason"></span>
       </div>
       <div id="estimateCabins"></div>
@@ -321,6 +322,122 @@
 
 </div> <!-- /#tabMileage -->
 
+<!-- ================================================================
+     UPGRADE CALCULATOR (upgrade) — Vietnam Airlines flights only
+     ================================================================ -->
+<div id="tabUpgrade" style="display:none;">
+
+  <div class="hero">
+    <h1>What does a seat upgrade cost in miles?</h1>
+    <p>Estimate the miles needed to move up a cabin on Vietnam Airlines flights — no login required.</p>
+  </div>
+
+  <div class="search-card">
+    <div class="mileage-title">Upgrade details</div>
+    <div class="mileage-grid">
+      <div class="fld">
+        <label>From *</label>
+        <select id="uOrigin" disabled data-searchable data-ss-title="Origin"><option value="">Loading…</option></select>
+      </div>
+      <div class="fld">
+        <label>To *</label>
+        <select id="uDestination" disabled data-searchable data-ss-title="Destination"><option value="">Select origin first</option></select>
+      </div>
+      <div class="fld">
+        <label>Departure date *</label>
+        <div class="dpk" id="uDatePicker">
+          <button type="button" class="dpk-step" data-dpk-step="-1" title="Previous day" aria-label="Previous day">‹</button>
+          <button type="button" class="dpk-toggle" id="uDateToggle">
+            <span class="dpk-toggle-text" id="uDateText">Select date</span>
+            <span class="dpk-toggle-icon" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="dpk-step" data-dpk-step="1" title="Next day" aria-label="Next day">›</button>
+          <input type="hidden" id="uDate">
+          <div class="dpk-panel" id="uDatePanel">
+            <div class="dpk-panel-head">
+              <button type="button" class="dpk-nav" data-dpk-nav="-1" aria-label="Previous month">‹</button>
+              <div class="dpk-panel-title" id="uDateTitle">—</div>
+              <button type="button" class="dpk-nav" data-dpk-nav="1" aria-label="Next month">›</button>
+            </div>
+            <div class="dpk-dow"><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span></div>
+            <div class="dpk-days" id="uDateDays"></div>
+            <button type="button" class="dpk-today" id="uDateToday">Today</button>
+          </div>
+        </div>
+      </div>
+      <div class="fld">
+        <label>Upgrade *</label>
+        <select id="uOption" disabled data-searchable data-ss-title="Upgrade"><option value="">Loading…</option></select>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;padding:10px 4px 2px;">
+      <button class="calc-btn" id="uCalcBtn" type="button">
+        <span class="calc-btn-label" id="uCalcBtnLabel">Calculate upgrade</span>
+      </button>
+    </div>
+    <div class="status" id="uStatus"></div>
+  </div>
+
+  <div id="uResults"></div>
+
+</div> <!-- /#tabUpgrade -->
+
+<!-- ================================================================
+     BAGGAGE CALCULATOR (baggage) — Vietnam Airlines flights only
+     ================================================================ -->
+<div id="tabBaggage" style="display:none;">
+
+  <div class="hero">
+    <h1>Buy extra baggage with your miles.</h1>
+    <p>Estimate the miles needed for excess-baggage packages on Vietnam Airlines flights — no login required.</p>
+  </div>
+
+  <div class="search-card">
+    <div class="mileage-title">Flight details</div>
+    <div class="mileage-grid">
+      <div class="fld">
+        <label>From *</label>
+        <select id="bOrigin" disabled data-searchable data-ss-title="Origin"><option value="">Loading…</option></select>
+      </div>
+      <div class="fld">
+        <label>To *</label>
+        <select id="bDestination" disabled data-searchable data-ss-title="Destination"><option value="">Select origin first</option></select>
+      </div>
+      <div class="fld">
+        <label>Departure date *</label>
+        <div class="dpk" id="bDatePicker">
+          <button type="button" class="dpk-step" data-dpk-step="-1" title="Previous day" aria-label="Previous day">‹</button>
+          <button type="button" class="dpk-toggle" id="bDateToggle">
+            <span class="dpk-toggle-text" id="bDateText">Select date</span>
+            <span class="dpk-toggle-icon" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="dpk-step" data-dpk-step="1" title="Next day" aria-label="Next day">›</button>
+          <input type="hidden" id="bDate">
+          <div class="dpk-panel" id="bDatePanel">
+            <div class="dpk-panel-head">
+              <button type="button" class="dpk-nav" data-dpk-nav="-1" aria-label="Previous month">‹</button>
+              <div class="dpk-panel-title" id="bDateTitle">—</div>
+              <button type="button" class="dpk-nav" data-dpk-nav="1" aria-label="Next month">›</button>
+            </div>
+            <div class="dpk-dow"><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span></div>
+            <div class="dpk-days" id="bDateDays"></div>
+            <button type="button" class="dpk-today" id="bDateToday">Today</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;padding:10px 4px 2px;">
+      <button class="calc-btn" id="bCalcBtn" type="button">
+        <span class="calc-btn-label" id="bCalcBtnLabel">Calculate baggage</span>
+      </button>
+    </div>
+    <div class="status" id="bStatus"></div>
+  </div>
+
+  <div id="bResults"></div>
+
+</div> <!-- /#tabBaggage -->
+
 </div> <!-- /.wrap -->
 
 <!-- ================================================================
@@ -413,6 +530,7 @@
 <script src="/js/auth.js"></script>
 <script src="/js/rewards.js"></script>
 <script src="/js/mileage.js"></script>
+<script src="/js/extras.js"></script>
 <script src="/js/member.js"></script>
 <script src="/js/main.js"></script>
 </body>

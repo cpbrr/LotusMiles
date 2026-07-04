@@ -686,7 +686,7 @@ function txnRowHtml(t){
       sub = `${a.itinerary?escapeHtml(a.itinerary)+' · ':''}${date}`;
       if(a.qualifyingMiles!=null){
         hasQual = true;
-        qualLine = `<span class="txn-qual" title="Qualifying miles: count toward tier &amp; Million Miler status, not redeemable">🎯 ${fmtNum(a.qualifyingMiles)} qualifying</span>`;
+        qualLine = `<span class="txn-qual" title="Qualifying miles: count toward tier &amp; Million Miler status, not redeemable">${fmtNum(a.qualifyingMiles)} qualifying miles</span>`;
       }
     }else if(d && d._error){
       // Detail fetch failed — fall back to the generic type-based line.
