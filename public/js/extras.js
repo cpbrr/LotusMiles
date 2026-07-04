@@ -92,6 +92,30 @@ async function initUpgradeTab(){
 }
 $('uOrigin').addEventListener('change', ()=>onVnOriginChange($('uOrigin'), $('uDestination')));
 
+/* ---- carry over a route searched/estimated in Award Search ----
+   VN-only (this tab's whole route cache is Vietnam Airlines' own network),
+   so a search on any other carrier is simply ignored. Only applies once
+   per new search (tracked via routeContextVersion from main.js) — a plain
+   tab revisit never clobbers fields the visitor has since edited by hand. */
+let upgradeContextVersion = -1;
+function applyRouteContextToUpgrade(){
+  if(!lastRouteContext || routeContextVersion===upgradeContextVersion) return;
+  upgradeContextVersion = routeContextVersion;
+  if(lastRouteContext.iata!=='VN') return;
+  const {origin, destination, date} = lastRouteContext;
+  const originSel=$('uOrigin');
+  if([...originSel.options].some(o=>o.value===origin)){
+    originSel.value=origin; refreshSearchSelect(originSel);
+    onVnOriginChange(originSel, $('uDestination'));
+    const destSel=$('uDestination');
+    if([...destSel.options].some(o=>o.value===destination)){
+      destSel.value=destination; refreshSearchSelect(destSel);
+    }
+  }
+  const parsedDate=dateFromYMD(date);
+  if(parsedDate) uDatePicker.setValue(parsedDate);
+}
+
 // English fare-group label from the cached catalogue (the estimate response
 // may localize its names; upgradeGroupOptionCode is the stable join key).
 function upgradeGroupLabel(groupOptionCode, fallback){
@@ -160,6 +184,26 @@ function initBaggageTab(){
   fillVnRouteSelects($('bOrigin'), $('bDestination'), setBStatus);
 }
 $('bOrigin').addEventListener('change', ()=>onVnOriginChange($('bOrigin'), $('bDestination')));
+
+/* ---- carry over a route searched/estimated in Award Search (VN only) ---- */
+let baggageContextVersion = -1;
+function applyRouteContextToBaggage(){
+  if(!lastRouteContext || routeContextVersion===baggageContextVersion) return;
+  baggageContextVersion = routeContextVersion;
+  if(lastRouteContext.iata!=='VN') return;
+  const {origin, destination, date} = lastRouteContext;
+  const originSel=$('bOrigin');
+  if([...originSel.options].some(o=>o.value===origin)){
+    originSel.value=origin; refreshSearchSelect(originSel);
+    onVnOriginChange(originSel, $('bDestination'));
+    const destSel=$('bDestination');
+    if([...destSel.options].some(o=>o.value===destination)){
+      destSel.value=destination; refreshSearchSelect(destSel);
+    }
+  }
+  const parsedDate=dateFromYMD(date);
+  if(parsedDate) bDatePicker.setValue(parsedDate);
+}
 
 function renderBaggageResult(json){
   const results=((json&&json.data)||{}).pricingResults||[];

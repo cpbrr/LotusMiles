@@ -139,8 +139,9 @@ async function loadMOrigins(iata){
 // live site: instead of a generic unfiltered airport list, the destination
 // field is empty/disabled until we know exactly which airports are valid
 // for this carrier+origin, and says so plainly if there are none.
-$('mOrigin').addEventListener('change', async e=>{
-  const origin=e.target.value, iata=$('mCarrier').value;
+// Shared by the real 'change' handler below and applyRouteContextToMileage()
+// (carrying over a route from Award Search), so both stay in sync.
+async function loadMDestinationsFor(iata, origin){
   setSelectOptions($('mDestination'),'<option value="">Select destination</option>',true);
   if(!origin||!iata) return;
   setSelectOptions($('mDestination'),'<option value="">Loading…</option>',true);
@@ -155,7 +156,8 @@ $('mOrigin').addEventListener('change', async e=>{
     sel.disabled=!list.length;
     refreshSearchSelect(sel);
   }catch(e){ setSelectOptions($('mDestination'),'<option value="">Network error</option>',true); }
-});
+}
+$('mOrigin').addEventListener('change', e=>{ loadMDestinationsFor($('mCarrier').value, e.target.value); });
 
 $('mCarrier').addEventListener('change', async ()=>{
   const iata=$('mCarrier').value;
@@ -166,6 +168,40 @@ $('mCarrier').addEventListener('change', async ()=>{
   if(!iata) return;
   await Promise.all([loadMBookingClasses(iata), loadMOrigins(iata)]);
 });
+
+/* ---- carry over a route searched/estimated in Award Search ----
+   Only applies once per new search (tracked via routeContextVersion from
+   main.js), so revisiting this tab without a fresh search never clobbers
+   fields the visitor has since edited by hand. Carrier is only carried
+   over when it's actually in this tab's (broader) carrier list — booking
+   class / tier are left alone since neither has a meaningful equivalent
+   from an award-search route. */
+let mileageContextVersion = -1;
+async function applyRouteContextToMileage(){
+  if(!lastRouteContext || routeContextVersion===mileageContextVersion) return;
+  mileageContextVersion = routeContextVersion;
+  const {iata, origin, destination, date} = lastRouteContext;
+  if(!mCarriersList.some(c=>c.code===iata)) return;
+
+  const carrierSel=$('mCarrier');
+  if(carrierSel.value!==iata){
+    carrierSel.value=iata; refreshSearchSelect(carrierSel);
+    setSelectOptions($('mBookingClass'),'<option value="">Select fare group</option>',true);
+    $('mResults').innerHTML=''; setMStatus('');
+    await Promise.all([loadMBookingClasses(iata), loadMOrigins(iata)]);
+  }
+  const originSel=$('mOrigin');
+  if([...originSel.options].some(o=>o.value===origin)){
+    originSel.value=origin; refreshSearchSelect(originSel);
+    await loadMDestinationsFor(iata, origin);
+    const destSel=$('mDestination');
+    if([...destSel.options].some(o=>o.value===destination)){
+      destSel.value=destination; refreshSearchSelect(destSel);
+    }
+  }
+  const parsedDate=dateFromYMD(date);
+  if(parsedDate) mDatePicker.setValue(parsedDate);
+}
 
 // Response field names for the estimator are unconfirmed until tested
 // against the live API, so this searches a handful of likely keys and always

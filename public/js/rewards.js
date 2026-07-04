@@ -843,6 +843,8 @@ $('searchBtn').addEventListener('click', async ()=>{
     // estimate's own CTA routes them through sign-in to the full search.
     let payload; try{ payload=buildPayload(); }catch(e){ setStatus(e.message,'error'); return; }
     runEstimate(payload.airlineCode, payload.segments[0].origin, payload.segments[0].destination, departureDate);
+    setRouteContext({ iata: payload.airlineCode, origin: payload.segments[0].origin,
+                      destination: payload.segments[0].destination, date: departureDate });
     if(!token()){ markResultsFresh(); return; }
   }else if(!token()){ openAuthModal('search'); return; }
   $('searchBtn').disabled=true;

@@ -110,6 +110,13 @@ function addDaysToDateStr(dateStr, days){
   return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
 }
 function dateKeyFromDate(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+// "2026-07-18" -> local Date (midnight local time, not UTC — avoids the
+// day-before shift new Date("2026-07-18") can produce in some timezones).
+function dateFromYMD(s){
+  if(!s) return null;
+  const [y,m,d]=s.split('-').map(Number);
+  return (y&&m&&d) ? new Date(y,m-1,d) : null;
+}
 
 // "2026-07-31" or "31/07/2026" → "31 Jul 2026" (member/booking data mixes
 // both formats depending on the endpoint).
