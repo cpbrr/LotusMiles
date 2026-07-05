@@ -73,4 +73,30 @@ const bDatePicker = createDatePicker('bDate', { min: ()=>new Date() });
 
   // Landing view: the member page (it shows a sign-in prompt when no token).
   showTab('member');
+
+  loadDeploymentProvenance();
 })();
+
+/* ---- deployment provenance (footer trust section) ----
+   Fetches the exact commit this deployment is running from Vercel's
+   auto-injected git env vars (see /api/version), so the "we don't store
+   your data" claim above it isn't just a claim -- a visitor can click
+   through to the exact source on GitHub. Fails silently (empty line) if
+   unavailable, e.g. local dev with no git env vars, or a network hiccup --
+   never blocks anything else on the page. */
+async function loadDeploymentProvenance(){
+  const el = $('trustBuild');
+  if(!el) return;
+  try{
+    const r = await fetch('/api/version');
+    const j = await r.json();
+    if(!r.ok || !j.commit){ el.textContent=''; return; }
+    const short = j.commit.slice(0,7);
+    if(j.repoOwner && j.repoSlug){
+      const url = `https://github.com/${encodeURIComponent(j.repoOwner)}/${encodeURIComponent(j.repoSlug)}/commit/${encodeURIComponent(j.commit)}`;
+      el.innerHTML = `Running commit <a href="${url}" target="_blank" rel="noopener noreferrer">${escapeHtml(short)}</a> — verify this exact deployment matches the audited source.`;
+    }else{
+      el.textContent = `Running commit ${short}.`;
+    }
+  }catch(e){ el.textContent=''; }
+}

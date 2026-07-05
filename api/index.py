@@ -62,6 +62,15 @@ BUNDLED_DATA_DIR = os.path.join(ROOT_DIR, "data")
 
 IS_VERCEL = bool(os.environ.get("VERCEL"))
 
+# Vercel auto-injects these for every deployment — no configuration needed.
+# Exposed via GET /api/version so a visitor can verify the *running*
+# deployment matches a specific, publicly auditable commit, rather than
+# just trusting an unverifiable "we don't store your data" claim.
+DEPLOY_COMMIT_SHA = os.environ.get("VERCEL_GIT_COMMIT_SHA", "")
+DEPLOY_COMMIT_REF = os.environ.get("VERCEL_GIT_COMMIT_REF", "")
+DEPLOY_REPO_OWNER = os.environ.get("VERCEL_GIT_REPO_OWNER", "")
+DEPLOY_REPO_SLUG = os.environ.get("VERCEL_GIT_REPO_SLUG", "")
+
 # Where cache writes go. On Vercel only /tmp is writable and it is ephemeral,
 # scoped to one warm function instance — acceptable, because the bundled
 # baseline always remains underneath.
@@ -240,6 +249,110 @@ ESTIMATE_REQUIRED_FIELDS = ["firstName", "lastName", "marketingAirline",
                             "bookingClassGroup", "origin", "destination", "departureDate"]
 
 
+PROMO_CODE_RE = re.compile(r"^[A-Za-z0-9\-]{1,20}$")
+ICAO_CODE_RE = re.compile(r"^[A-Z0-9]{2,4}$")
+ALLOWED_SEARCH_TYPES = {"ONE_WAY", "ROUND_TRIP", "RETURN"}
+
+
+def _int_in_range(value, lo, hi):
+    """Strictly-typed int bound check (bool is an int subclass — reject it)."""
+    return isinstance(value, int) and not isinstance(value, bool) and lo <= value <= hi
+
+
+def sanitize_search_payload(body):
+    """Rebuild the award-search body from an explicit whitelist (same posture
+    as login/estimate: nothing client-supplied is forwarded verbatim, even on
+    this token-gated endpoint). Returns (payload, None) or (None, error)."""
+    if not isinstance(body, dict):
+        return None, "Body must be a JSON object"
+
+    out = {}
+    for key in ("numOfAdult", "numOfChild", "numOfInfant"):
+        v = body.get(key, 0)
+        if not _int_in_range(v, 0, 9):
+            return None, f"Invalid {key}"
+        out[key] = v
+
+    promo = body.get("promotionCode")
+    if promo is not None and (not isinstance(promo, str) or not PROMO_CODE_RE.match(promo)):
+        return None, "Invalid promotionCode"
+    out["promotionCode"] = promo
+
+    search_type = body.get("searchType")
+    if search_type not in ALLOWED_SEARCH_TYPES:
+        return None, "Invalid searchType"
+    out["searchType"] = search_type
+
+    segments = body.get("segments")
+    if not isinstance(segments, list) or not 1 <= len(segments) <= 4:
+        return None, "Invalid segments"
+    out_segments = []
+    for seg in segments:
+        if not isinstance(seg, dict):
+            return None, "Invalid segment"
+        origin = str(seg.get("origin") or "").strip().upper()
+        destination = str(seg.get("destination") or "").strip().upper()
+        departure = str(seg.get("departureDate") or "").strip()
+        if not AIRPORT_CODE_RE.match(origin) or not AIRPORT_CODE_RE.match(destination):
+            return None, "Invalid segment origin/destination"
+        if not ISO_DATE_RE.match(departure):
+            return None, "Invalid segment departureDate"
+        return_date = seg.get("returnDate")
+        if return_date is not None and not (isinstance(return_date, str) and ISO_DATE_RE.match(return_date)):
+            return None, "Invalid segment returnDate"
+        seg_index = seg.get("segmentIndex", 1)
+        last_pos = seg.get("lastPosition", 0)
+        max_records = seg.get("maxRecordOnPage", 10)
+        if not _int_in_range(seg_index, 1, 8) or not _int_in_range(last_pos, 0, 10000) \
+                or not _int_in_range(max_records, 1, 50):
+            return None, "Invalid segment paging fields"
+        out_segments.append({
+            "segmentIndex": seg_index, "origin": origin, "destination": destination,
+            "departureDate": departure, "returnDate": return_date,
+            "lastPosition": last_pos, "maxRecordOnPage": max_records,
+        })
+    out["segments"] = out_segments
+
+    airline_code = str(body.get("airlineCode") or "").strip().upper()
+    if not AIRLINE_CODE_RE.match(airline_code):
+        return None, "Invalid airlineCode"
+    out["airlineCode"] = airline_code
+
+    out["isSkyteam"] = bool(body.get("isSkyteam"))
+
+    skyteam_data = body.get("skyteamData")
+    if skyteam_data is None:
+        out["skyteamData"] = None
+    elif isinstance(skyteam_data, dict):
+        iata = str(skyteam_data.get("iataCode") or "").strip().upper()
+        if not AIRLINE_CODE_RE.match(iata):
+            return None, "Invalid skyteamData.iataCode"
+        rebuilt = {"iataCode": iata}
+        st_id = skyteam_data.get("id")
+        if st_id is not None:
+            st_id = str(st_id).strip()
+            if not CUSTOMER_ID_RE.match(st_id):
+                return None, "Invalid skyteamData.id"
+            rebuilt["id"] = st_id
+        name = skyteam_data.get("airlineName")
+        if name is not None:
+            name = str(name).strip()
+            if not ESTIMATE_TEXT_RE.match(name):
+                return None, "Invalid skyteamData.airlineName"
+            rebuilt["airlineName"] = name
+        icao = skyteam_data.get("icaoCode")
+        if icao is not None:
+            icao = str(icao).strip().upper()
+            if not ICAO_CODE_RE.match(icao):
+                return None, "Invalid skyteamData.icaoCode"
+            rebuilt["icaoCode"] = icao
+        out["skyteamData"] = rebuilt
+    else:
+        return None, "Invalid skyteamData"
+
+    return out, None
+
+
 def sanitize_estimate_payload(body):
     """Whitelist + validate the miles-estimator body. Returns
     (customer_id, payload, None) or (None, None, error_message)."""
@@ -263,9 +376,11 @@ def sanitize_estimate_payload(body):
     return customer_id, payload, None
 
 
-# ---------- login rate limiting ----------
+# ---------- per-IP rate limiting ----------
 #
-# Slows credential-stuffing through the login proxy. Two layers:
+# Slows credential-stuffing through the login proxy AND stops the public
+# proxy endpoints (estimates, PNR lookups) from being used as an anonymous
+# relay to hammer the Vietnam Airlines API. Two layers:
 #
 #   1. A global counter in Upstash Redis (free tier, added via the Vercel
 #      Marketplace) when its REST credentials are present in the environment.
@@ -274,9 +389,22 @@ def sanitize_estimate_payload(body):
 #   2. A per-instance in-memory fallback, used when Redis is unconfigured or
 #      unreachable. It never fails open to unlimited, and a Redis outage can
 #      never lock a legitimate user out.
+#
+# Buckets (per client IP, per window):
+#   login   — 5/min:  credential attempts are the most abuse-sensitive.
+#   booking — 20/min: PNR+lastName lookups are enumeration-sensitive; one
+#             booking view legitimately fires 3 calls (pnr/baggage/services),
+#             so this still allows ~6 full booking views a minute.
+#   public  — 30/min: the anonymous estimate calculators (miles / redemption
+#             / upgrade / excess baggage), each of which costs one upstream
+#             call. Far above any human clicking rate.
 
 LOGIN_RATE_LIMIT = 5
 LOGIN_RATE_WINDOW_SECONDS = 60
+BOOKING_RATE_LIMIT = 20
+BOOKING_RATE_WINDOW_SECONDS = 60
+PUBLIC_RATE_LIMIT = 30
+PUBLIC_RATE_WINDOW_SECONDS = 60
 
 # Vercel's Upstash/KV Marketplace integration injects KV_REST_API_*; a direct
 # Upstash integration injects UPSTASH_REDIS_REST_*. Accept either.
@@ -324,37 +452,50 @@ def _redis_incr_with_expiry(key, window_seconds):
         return None
 
 
+# One shared attempts table for every bucket; entries key on "bucket:ip".
+# (The name predates the generalization — tests clear it directly.)
 _LOGIN_ATTEMPTS = {}
 _LOGIN_ATTEMPTS_LOCK = threading.Lock()
 
 
-def _login_rate_limited_local(client_ip, now=None):
+def _rate_limited_local(bucket, client_ip, limit, window_seconds, now=None):
     """Per-instance sliding-window fallback. Record one attempt; True if it
     should be rejected."""
     now = time.time() if now is None else now
-    cutoff = now - LOGIN_RATE_WINDOW_SECONDS
+    cutoff = now - window_seconds
+    key = f"{bucket}:{client_ip}"
     with _LOGIN_ATTEMPTS_LOCK:
-        attempts = [t for t in _LOGIN_ATTEMPTS.get(client_ip, []) if t > cutoff]
-        if len(attempts) >= LOGIN_RATE_LIMIT:
-            _LOGIN_ATTEMPTS[client_ip] = attempts
+        attempts = [t for t in _LOGIN_ATTEMPTS.get(key, []) if t > cutoff]
+        if len(attempts) >= limit:
+            _LOGIN_ATTEMPTS[key] = attempts
             return True
         attempts.append(now)
-        _LOGIN_ATTEMPTS[client_ip] = attempts
+        _LOGIN_ATTEMPTS[key] = attempts
         # Keep the table bounded even under address-spoofing churn.
         if len(_LOGIN_ATTEMPTS) > 10000:
             _LOGIN_ATTEMPTS.clear()
-            _LOGIN_ATTEMPTS[client_ip] = attempts
+            _LOGIN_ATTEMPTS[key] = attempts
     return False
 
 
-def login_rate_limited(client_ip, now=None):
-    """True if this login attempt for client_ip should be rejected. Prefers
-    the global Upstash counter; falls back to the per-instance limiter when
-    Redis is unavailable."""
-    count = _redis_incr_with_expiry(f"ratelimit:login:{client_ip}", LOGIN_RATE_WINDOW_SECONDS)
+def rate_limited(bucket, client_ip, limit, window_seconds, now=None):
+    """True if this attempt for (bucket, client_ip) should be rejected.
+    Prefers the global Upstash counter; falls back to the per-instance
+    limiter when Redis is unavailable."""
+    count = _redis_incr_with_expiry(f"ratelimit:{bucket}:{client_ip}", window_seconds)
     if count is not None:
-        return count > LOGIN_RATE_LIMIT
-    return _login_rate_limited_local(client_ip, now=now)
+        return count > limit
+    return _rate_limited_local(bucket, client_ip, limit, window_seconds, now=now)
+
+
+def _login_rate_limited_local(client_ip, now=None):
+    return _rate_limited_local("login", client_ip, LOGIN_RATE_LIMIT,
+                               LOGIN_RATE_WINDOW_SECONDS, now=now)
+
+
+def login_rate_limited(client_ip, now=None):
+    return rate_limited("login", client_ip, LOGIN_RATE_LIMIT,
+                        LOGIN_RATE_WINDOW_SECONDS, now=now)
 
 
 # ---------- admin gating (developer tools) ----------
@@ -439,6 +580,10 @@ API_SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
     "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+    # vercel.json applies this to every path in production; setting it here
+    # too keeps local dev responses identical (and covers the API even if
+    # the vercel.json header block ever drifts).
+    "Cross-Origin-Resource-Policy": "same-origin",
 }
 
 # script-src stays 'self' (no 'unsafe-inline'): the Vercel Analytics /
@@ -1317,6 +1462,17 @@ class ApiHandler(BaseHTTPRequestHandler):
             return None
         return token
 
+    def _rate_limit_or_reject(self, bucket, limit, window_seconds):
+        """True (and a 429 already sent) when this client is over the bucket's
+        per-IP limit. Applied to endpoints that hit the upstream API without
+        any bearer token, so the deployment can't be used as an anonymous
+        relay to hammer Vietnam Airlines."""
+        if rate_limited(bucket, self._client_ip(), limit, window_seconds):
+            self._send_obj(429, {"success": False,
+                                 "message": "Too many requests. Wait a minute and try again."})
+            return True
+        return False
+
     def _require_admin(self):
         """Valid token AND admin account — the server-side gate for the
         developer tools (sync / cache reset). See the admin section above."""
@@ -1366,6 +1522,10 @@ class ApiHandler(BaseHTTPRequestHandler):
     # ---- booking (PNR) proxying ----
 
     def _handle_booking_get(self, kind, url_tmpl, pnr, query):
+        # PNR + last-name pairs are enumeration-sensitive: throttle before
+        # any validation work so guessing is slow even with valid shapes.
+        if self._rate_limit_or_reject("booking", BOOKING_RATE_LIMIT, BOOKING_RATE_WINDOW_SECONDS):
+            return
         last_name = (query.get("lastName") or [""])[0].strip().upper()
         pnr = pnr.strip().upper()
         if not PNR_RE.match(pnr):
@@ -1392,6 +1552,21 @@ class ApiHandler(BaseHTTPRequestHandler):
         path, query = resolve_route_path(self.path, self.headers)
 
         # ---- reward search ----
+        # ---- deployment provenance (public, no auth) ----
+        # Lets the frontend show "verify this deployment on GitHub" instead of
+        # asking visitors to just trust the privacy claims in the footer —
+        # these values are auto-injected by Vercel per build, never secret.
+        if path == "/api/version":
+            self._send_obj(200, {
+                "success": True,
+                "commit": DEPLOY_COMMIT_SHA or None,
+                "ref": DEPLOY_COMMIT_REF or None,
+                "repoOwner": DEPLOY_REPO_OWNER or None,
+                "repoSlug": DEPLOY_REPO_SLUG or None,
+                "environment": "vercel" if IS_VERCEL else "local",
+            })
+            return
+
         if path == "/api/airlines":
             try:
                 airlines = _load_airlines_with_vn()
@@ -1616,11 +1791,12 @@ class ApiHandler(BaseHTTPRequestHandler):
             token = self._require_token()
             if not token:
                 return
-            payload = self._read_json_body()
-            if payload is None:
+            body = self._read_json_body()
+            if body is None:
                 return
-            if not isinstance(payload, dict):
-                self._send_error_msg(400, "Body must be a JSON object")
+            payload, err = sanitize_search_payload(body)
+            if payload is None:
+                self._send_error_msg(400, err)
                 return
             status, body = upstream_post(SEARCH_URL, token, payload)
             self._send_json(status if status else 502, body)
@@ -1682,6 +1858,8 @@ class ApiHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/mileage/estimate":
+            if self._rate_limit_or_reject("public", PUBLIC_RATE_LIMIT, PUBLIC_RATE_WINDOW_SECONDS):
+                return
             body = self._read_json_body()
             if body is None:
                 return
@@ -1700,6 +1878,8 @@ class ApiHandler(BaseHTTPRequestHandler):
         # date fields the real search form already collects, plus whichever
         # airline is selected as operatingAirline.
         if path == "/api/rewards/estimate":
+            if self._rate_limit_or_reject("public", PUBLIC_RATE_LIMIT, PUBLIC_RATE_WINDOW_SECONDS):
+                return
             body = self._read_json_body()
             if body is None:
                 return
@@ -1737,6 +1917,8 @@ class ApiHandler(BaseHTTPRequestHandler):
         # the nested upgradeOptions array forwarded upstream is rebuilt from
         # the server-cached catalogue, never taken from the request body.
         if path == "/api/upgrade/estimate":
+            if self._rate_limit_or_reject("public", PUBLIC_RATE_LIMIT, PUBLIC_RATE_WINDOW_SECONDS):
+                return
             body = self._read_json_body()
             if body is None:
                 return
@@ -1776,6 +1958,8 @@ class ApiHandler(BaseHTTPRequestHandler):
 
         # ---- excess-baggage award pricing (public, VN flights only) ----
         if path == "/api/baggage/estimate":
+            if self._rate_limit_or_reject("public", PUBLIC_RATE_LIMIT, PUBLIC_RATE_WINDOW_SECONDS):
+                return
             body = self._read_json_body()
             if body is None:
                 return

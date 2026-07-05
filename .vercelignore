@@ -6,5 +6,11 @@ __pycache__/
 .agents/
 AGENTS.md
 README.md
+SECURITY.md
 LICENSE
 .claude/
+scripts/
+.github/
+# Never upload local env/secret files even on CLI deploys from this folder.
+.env*
+node_modules/

@@ -85,11 +85,13 @@ updated `data/*.json`:
   *Settings → Deployment Protection → Vercel Authentication* so only you can
   open it. Anyone who can reach the URL can proxy traffic to Vietnam
   Airlines through your deployment.
-- **Rate limiting:** `/api/login` is rate-limited to 5 attempts/min/IP. With
-  no configuration this uses a per-warm-instance counter (a speed bump). For
-  a *global* limit that holds across every serverless instance, add a free
-  Upstash Redis and set its env vars — see below. (WAF rate-limit rules are
-  an alternative but require a Pro plan.)
+- **Rate limiting:** `/api/login` (5/min/IP), booking lookups (20/min/IP)
+  and the anonymous estimate endpoints (30/min/IP) are all rate-limited.
+  With no configuration this uses a per-warm-instance counter (a speed
+  bump — each serverless instance counts separately). For a *global* limit
+  that holds across every instance, add a free Upstash Redis and set its
+  env vars — see below. (WAF rate-limit rules are an alternative but
+  require a Pro plan.)
 - **Developer tools (`ADMIN_MEMBER_ID` env var):** the developer-tools panel
   (raw request/response) and the sync / reset-cache API endpoints are
   owner-only in production. Set `ADMIN_MEMBER_ID` to
@@ -131,12 +133,16 @@ list. Highlights:
   contacted is the fixed Vietnam Airlines API base.
 - Every parameter that reaches an upstream URL is validated against a strict
   allowlist pattern (airline/airport codes, PNRs, names, tokens, languages).
-- Login and miles-estimator bodies are rebuilt from explicit field
-  whitelists — arbitrary fields are never forwarded.
+- Every request body that reaches Vietnam Airlines (login, award search,
+  miles/redemption/upgrade/baggage estimators) is rebuilt from an explicit
+  field whitelist — arbitrary fields are never forwarded.
 - Tokens/passwords are never logged (access logs drop query strings too) and
   in-memory response caches key on SHA-256 digests, never raw credentials.
-- Login is rate-limited (global via Upstash Redis when configured, per-
-  instance otherwise), failing safe if the datastore is unavailable.
+- Per-IP rate limiting (global via Upstash Redis when configured, per-
+  instance otherwise, failing safe if the datastore is unavailable):
+  login 5/min, PNR/booking lookups 20/min, anonymous estimate calculators
+  30/min — so the deployment can't be used as an open relay to hammer the
+  Vietnam Airlines API or enumerate bookings.
 - All API responses are `Cache-Control: no-store`; the whole site ships
   HSTS, a strict CSP, `nosniff`, `frame-ancestors 'none'`, and a
   no-referrer policy (`vercel.json`, mirrored by the local dev server).

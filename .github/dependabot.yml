@@ -1,0 +1,18 @@
+# Keeps the two supply-chain surfaces patched automatically:
+#   - GitHub Actions (checkout/setup-python/setup-node tags)
+#   - Python deps (requirements.txt — currently just certifi, whose whole job
+#     is shipping a current CA bundle, so staying fresh matters)
+# The frontend is dependency-free (no package.json), so no npm ecosystem here.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels: ["dependencies"]
+
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels: ["dependencies"]
