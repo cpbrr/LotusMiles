@@ -88,6 +88,7 @@ html,body{margin:0;}
 html{background:var(--bg-2);color-scheme:light;}
 html[data-theme="dark"]{color-scheme:dark;}
 body{
+  position:relative;
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   background:
     radial-gradient(circle at 12% 8%,var(--tier-bg-a),transparent 30rem),
@@ -101,6 +102,28 @@ body{
   min-height:100vh;
   -webkit-font-smoothing:antialiased;
   transition:background .25s,color .25s;
+}
+/* Real fix for the top-only rubber-band overscroll flash on mobile Safari:
+   .topbar below is `position:sticky; top:0`, and WebKit has a long-standing
+   compositing quirk where a sticky element pinned at the very top interferes
+   with how the page background gets extended into the TOP bounce region
+   specifically (the bottom bounce has no sticky element near it, so it was
+   never affected). Setting html/body background alone doesn't survive that
+   compositing gap. A `position:fixed` full-viewport layer is unaffected by
+   the bounce transform entirely and reliably stays put behind everything,
+   so it paints correctly in both directions regardless of theme. */
+body::before{
+  content:"";
+  position:fixed;
+  inset:0;
+  z-index:-1;
+  pointer-events:none;
+  background:
+    radial-gradient(circle at 12% 8%,var(--tier-bg-a),transparent 30rem),
+    radial-gradient(circle at 88% 12%,var(--tier-bg-b),transparent 32rem),
+    radial-gradient(circle at 50% 38%,var(--tier-bg-c),transparent 34rem),
+    linear-gradient(180deg,var(--bg),var(--bg-2));
+  background-color:var(--bg);
 }
 /* Tier-tinted page glow — deliberately vivid so each rank's color reads
    clearly against the base background, not just a faint hint. */
