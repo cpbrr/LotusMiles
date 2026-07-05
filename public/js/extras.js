@@ -13,6 +13,72 @@ let upgradeInitDone = false;
 let baggageInitDone = false;
 let upgradeOptionGroups = []; // /api/upgrade/options data[] — static catalogue
 
+const U_CALC_LABEL = 'Calculate upgrade';
+const B_CALC_LABEL = 'Calculate baggage';
+let upgradeCalculatedKey = null;
+let baggageCalculatedKey = null;
+let upgradeIsCalculating = false;
+let baggageIsCalculating = false;
+
+function calcParamKey(values){
+  return values.map(v=>String(v||'')).join('\u001f');
+}
+function upgradeCalcKey(){
+  return calcParamKey([$('uOrigin').value, $('uDestination').value, $('uDate').value, $('uOption').value]);
+}
+function baggageCalcKey(){
+  return calcParamKey([$('bOrigin').value, $('bDestination').value, $('bDate').value]);
+}
+function setCalcButtonIdle(btnId, labelId, labelText){
+  const btn=$(btnId), label=$(labelId);
+  btn.disabled=false;
+  btn.classList.remove('is-loading','is-calculated');
+  label.textContent=labelText;
+}
+function setCalcButtonLoading(btnId, labelId, labelText){
+  const btn=$(btnId), label=$(labelId);
+  btn.disabled=true;
+  btn.classList.remove('is-calculated');
+  btn.classList.add('is-loading');
+  label.textContent=labelText;
+}
+function setCalcButtonCalculated(btnId, labelId){
+  const btn=$(btnId), label=$(labelId);
+  btn.disabled=true;
+  btn.classList.remove('is-loading');
+  btn.classList.add('is-calculated');
+  label.textContent='Calculated';
+}
+function syncUpgradeCalcButton(){
+  if(upgradeIsCalculating) return;
+  if(upgradeCalculatedKey && upgradeCalculatedKey===upgradeCalcKey()) setCalcButtonCalculated('uCalcBtn','uCalcBtnLabel');
+  else setCalcButtonIdle('uCalcBtn','uCalcBtnLabel',U_CALC_LABEL);
+}
+function syncBaggageCalcButton(){
+  if(baggageIsCalculating) return;
+  if(baggageCalculatedKey && baggageCalculatedKey===baggageCalcKey()) setCalcButtonCalculated('bCalcBtn','bCalcBtnLabel');
+  else setCalcButtonIdle('bCalcBtn','bCalcBtnLabel',B_CALC_LABEL);
+}
+function markUpgradeParamsChanged(){
+  if(upgradeCalculatedKey && upgradeCalculatedKey!==upgradeCalcKey()){
+    upgradeCalculatedKey=null;
+    $('uResults').innerHTML='';
+    setUStatus('');
+  }
+  syncUpgradeCalcButton();
+}
+function markBaggageParamsChanged(){
+  if(baggageCalculatedKey && baggageCalculatedKey!==baggageCalcKey()){
+    baggageCalculatedKey=null;
+    $('bResults').innerHTML='';
+    setBStatus('');
+  }
+  syncBaggageCalcButton();
+}
+function watchCalcParams(ids, onChange){
+  ids.forEach(id=>$(id).addEventListener('change', onChange));
+}
+
 function setUStatus(msg, type){ const el=$('uStatus'); el.textContent=msg||''; el.className='status'+(type?' '+type:''); }
 function setBStatus(msg, type){ const el=$('bStatus'); el.textContent=msg||''; el.className='status'+(type?' '+type:''); }
 
@@ -91,6 +157,7 @@ async function initUpgradeTab(){
   }
 }
 $('uOrigin').addEventListener('change', ()=>onVnOriginChange($('uOrigin'), $('uDestination')));
+watchCalcParams(['uOrigin','uDestination','uDate','uOption'], markUpgradeParamsChanged);
 
 /* ---- carry over a route searched/estimated in Award Search ----
    VN-only (this tab's whole route cache is Vietnam Airlines' own network),
@@ -154,13 +221,16 @@ function renderUpgradeResult(json, group){
 }
 
 $('uCalcBtn').addEventListener('click', async ()=>{
+  const requestKey=upgradeCalcKey();
+  if(upgradeCalculatedKey && upgradeCalculatedKey===requestKey) return;
   $('uResults').innerHTML=''; setUStatus('');
   const origin=$('uOrigin').value, destination=$('uDestination').value,
         date=$('uDate').value, code=$('uOption').value;
   if(!origin||!destination||!date||!code){ setUStatus('Fill in all fields before calculating.','error'); return; }
   const group=upgradeOptionGroups.find(g=>g.optionUpgradeCode===code);
-  const btn=$('uCalcBtn'), label=$('uCalcBtnLabel');
-  btn.disabled=true; btn.classList.add('is-loading'); label.textContent='Calculating…';
+  upgradeIsCalculating=true;
+  setCalcButtonLoading('uCalcBtn','uCalcBtnLabel','Calculating...');
+  let completedOk=false;
   try{
     const r=await fetch('/api/upgrade/estimate',{
       method:'POST',headers:{'Content-Type':'application/json'},
@@ -170,10 +240,20 @@ $('uCalcBtn').addEventListener('click', async ()=>{
     let json; try{json=JSON.parse(text);}catch{json={};}
     if(!r.ok||json.success===false){ setUStatus(`Calculation failed${r.status?` (HTTP ${r.status})`:''}: ${json.message||'unknown error'}`,'error'); return; }
     renderUpgradeResult(json, group);
+    completedOk=true;
   }catch(e){ setUStatus('Network error: '+e.message,'error'); }
-  finally{ btn.disabled=false; btn.classList.remove('is-loading'); label.textContent='Calculate upgrade'; }
+  finally{
+    upgradeIsCalculating=false;
+    if(completedOk && upgradeCalcKey()===requestKey){
+      upgradeCalculatedKey=requestKey;
+    }else if(completedOk){
+      upgradeCalculatedKey=null;
+      $('uResults').innerHTML='';
+      setUStatus('Fields changed while calculating. Calculate again.','error');
+    }
+    syncUpgradeCalcButton();
+  }
 });
-
 /* ==========================================================================
    Baggage calculator
    ========================================================================== */
@@ -184,6 +264,7 @@ function initBaggageTab(){
   fillVnRouteSelects($('bOrigin'), $('bDestination'), setBStatus);
 }
 $('bOrigin').addEventListener('change', ()=>onVnOriginChange($('bOrigin'), $('bDestination')));
+watchCalcParams(['bOrigin','bDestination','bDate'], markBaggageParamsChanged);
 
 /* ---- carry over a route searched/estimated in Award Search (VN only) ---- */
 let baggageContextVersion = -1;
@@ -227,11 +308,14 @@ function renderBaggageResult(json){
 }
 
 $('bCalcBtn').addEventListener('click', async ()=>{
+  const requestKey=baggageCalcKey();
+  if(baggageCalculatedKey && baggageCalculatedKey===requestKey) return;
   $('bResults').innerHTML=''; setBStatus('');
   const origin=$('bOrigin').value, destination=$('bDestination').value, date=$('bDate').value;
   if(!origin||!destination||!date){ setBStatus('Fill in all fields before calculating.','error'); return; }
-  const btn=$('bCalcBtn'), label=$('bCalcBtnLabel');
-  btn.disabled=true; btn.classList.add('is-loading'); label.textContent='Calculating…';
+  baggageIsCalculating=true;
+  setCalcButtonLoading('bCalcBtn','bCalcBtnLabel','Calculating...');
+  let completedOk=false;
   try{
     const r=await fetch('/api/baggage/estimate',{
       method:'POST',headers:{'Content-Type':'application/json'},
@@ -241,6 +325,17 @@ $('bCalcBtn').addEventListener('click', async ()=>{
     let json; try{json=JSON.parse(text);}catch{json={};}
     if(!r.ok||json.success===false){ setBStatus(`Calculation failed${r.status?` (HTTP ${r.status})`:''}: ${json.message||'unknown error'}`,'error'); return; }
     renderBaggageResult(json);
+    completedOk=true;
   }catch(e){ setBStatus('Network error: '+e.message,'error'); }
-  finally{ btn.disabled=false; btn.classList.remove('is-loading'); label.textContent='Calculate baggage'; }
+  finally{
+    baggageIsCalculating=false;
+    if(completedOk && baggageCalcKey()===requestKey){
+      baggageCalculatedKey=requestKey;
+    }else if(completedOk){
+      baggageCalculatedKey=null;
+      $('bResults').innerHTML='';
+      setBStatus('Fields changed while calculating. Calculate again.','error');
+    }
+    syncBaggageCalcButton();
+  }
 });
