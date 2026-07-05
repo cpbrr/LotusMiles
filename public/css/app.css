@@ -354,7 +354,10 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.09);--tier-bg-b:rgba(213,171,76,.16);-
 .ss-search .ss-search-icon{color:var(--muted-2);font-size:14px;flex:0 0 auto;}
 .ss-search input{
   flex:1;background:transparent;border:none;outline:none;color:var(--text);
-  font-size:14px;min-width:0;
+  /* Mobile Safari/Chrome auto-zoom the whole page on focusing any text
+     input smaller than 16px -- and never zoom back out on blur, leaving
+     the page stuck zoomed in. 16px is the threshold, not a design choice. */
+  font-size:16px;min-width:0;
 }
 .ss-search input::placeholder{color:var(--muted-2);}
 .ss-list{overflow-y:auto;overflow-x:hidden;max-height:420px;padding:2px 5px 6px;}
@@ -497,9 +500,12 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.09);--tier-bg-b:rgba(213,171,76,.16);-
 .ifield label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600;}
 .ifield input,.ifield select,.ifield textarea{
   width:100%;padding:10px 12px;background:var(--field);border:1px solid var(--border);
-  border-radius:8px;color:var(--text);font-size:14px;outline:none;
+  border-radius:8px;color:var(--text);
+  /* 16px, not smaller -- mobile browsers auto-zoom the page on focusing any
+     text input under that size, and never zoom back out on blur. */
+  font-size:16px;outline:none;
 }
-.ifield textarea{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;resize:vertical;}
+.ifield textarea{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:16px;resize:vertical;}
 .ifield input:focus,.ifield select:focus,.ifield textarea:focus{border-color:var(--primary);}
 .token-row{display:flex;gap:8px;}
 .token-row input{flex:1;}
@@ -959,7 +965,7 @@ details.debug[open] > summary::before{content:"▾ ";}
   display:flex;gap:8px;align-items:center;background:var(--field);border:1px dashed var(--border-2);
   border-radius:9px;padding:9px 12px;margin-top:8px;
 }
-.invite-box input{flex:1;background:transparent;border:none;outline:none;color:var(--muted);font-size:12px;min-width:0;}
+.invite-box input{flex:1;background:transparent;border:none;outline:none;color:var(--muted);font-size:16px;min-width:0;}
 
 /* ---- upcoming flights sidebar ---- */
 .flights-side{position:sticky;top:76px;}
