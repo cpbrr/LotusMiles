@@ -18,7 +18,7 @@ jobs:
       matrix:
         python-version: ["3.9", "3.12"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # No git pushes happen here; don't leave a usable token in .git/config.
           persist-credentials: false
@@ -55,7 +55,7 @@ jobs:
   js-syntax:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
