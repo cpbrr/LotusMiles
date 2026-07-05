@@ -519,6 +519,20 @@
 <footer class="site-footer">
   <p>Lotusmiles Hub is an independent, unofficial tool and is <b>not affiliated with, endorsed by, or connected to Vietnam Airlines</b> in any way.</p>
   <p>Your credentials and account information are never stored here — every request is passed directly on to the Vietnam Airlines website. Award route &amp; mileage reference data is synced every other week.</p>
+
+  <details class="trust-details">
+    <summary>How to verify this yourself, not just take our word for it</summary>
+    <div class="trust-body">
+      <ul>
+        <li>Open your browser's <b>DevTools → Network tab</b>, sign in, and check the response headers: every API response carries <code>Cache-Control: no-store</code> and no <code>Set-Cookie</code> is ever returned.</li>
+        <li>Check <b>DevTools → Application → Storage</b>: this site sets <b>zero cookies</b>. The only <code>localStorage</code> entries are your theme choice and carrier-priority order — never a password or token.</li>
+        <li>Your sign-in token lives only in this tab's JavaScript memory. Refresh the page or close the tab and it's gone — nothing to steal from disk because nothing is ever written to disk.</li>
+        <li>The page's Content-Security-Policy only allows network requests back to this site — try running <code>fetch('https://example.com')</code> in the console and watch it get blocked.</li>
+        <li>The backend that handles your credentials is open source: read exactly what it does with them in <code>api/index.py</code>, or report a concern via <code>SECURITY.md</code>.</li>
+      </ul>
+      <p class="trust-build" id="trustBuild"></p>
+    </div>
+  </details>
 </footer>
 
 <script src="/js/utils.js"></script>

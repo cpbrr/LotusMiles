@@ -45,6 +45,13 @@ jobs:
       - name: Run security regression tests
         run: python -m unittest discover tests -v
 
+      - name: Audit dependencies for known CVEs
+        # Dependabot bumps versions on a schedule; this catches a known
+        # vulnerability in whatever's pinned RIGHT NOW, on every push/PR.
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.txt
+
   js-syntax:
     runs-on: ubuntu-latest
     steps:

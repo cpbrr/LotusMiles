@@ -62,6 +62,15 @@ BUNDLED_DATA_DIR = os.path.join(ROOT_DIR, "data")
 
 IS_VERCEL = bool(os.environ.get("VERCEL"))
 
+# Vercel auto-injects these for every deployment — no configuration needed.
+# Exposed via GET /api/version so a visitor can verify the *running*
+# deployment matches a specific, publicly auditable commit, rather than
+# just trusting an unverifiable "we don't store your data" claim.
+DEPLOY_COMMIT_SHA = os.environ.get("VERCEL_GIT_COMMIT_SHA", "")
+DEPLOY_COMMIT_REF = os.environ.get("VERCEL_GIT_COMMIT_REF", "")
+DEPLOY_REPO_OWNER = os.environ.get("VERCEL_GIT_REPO_OWNER", "")
+DEPLOY_REPO_SLUG = os.environ.get("VERCEL_GIT_REPO_SLUG", "")
+
 # Where cache writes go. On Vercel only /tmp is writable and it is ephemeral,
 # scoped to one warm function instance — acceptable, because the bundled
 # baseline always remains underneath.
@@ -1543,6 +1552,21 @@ class ApiHandler(BaseHTTPRequestHandler):
         path, query = resolve_route_path(self.path, self.headers)
 
         # ---- reward search ----
+        # ---- deployment provenance (public, no auth) ----
+        # Lets the frontend show "verify this deployment on GitHub" instead of
+        # asking visitors to just trust the privacy claims in the footer —
+        # these values are auto-injected by Vercel per build, never secret.
+        if path == "/api/version":
+            self._send_obj(200, {
+                "success": True,
+                "commit": DEPLOY_COMMIT_SHA or None,
+                "ref": DEPLOY_COMMIT_REF or None,
+                "repoOwner": DEPLOY_REPO_OWNER or None,
+                "repoSlug": DEPLOY_REPO_SLUG or None,
+                "environment": "vercel" if IS_VERCEL else "local",
+            })
+            return
+
         if path == "/api/airlines":
             try:
                 airlines = _load_airlines_with_vn()
