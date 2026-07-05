@@ -334,8 +334,127 @@ class TestSecurityHeaders(unittest.TestCase):
         self.assertEqual(api.API_SECURITY_HEADERS.get("Cache-Control"), "no-store")
 
     def test_core_hardening_headers_present(self):
-        for header in ("X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy"):
+        for header in ("X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy",
+                       "Cross-Origin-Resource-Policy"):
             self.assertIn(header, api.API_SECURITY_HEADERS)
+
+
+class TestSearchSanitizer(unittest.TestCase):
+    """The award-search body must be rebuilt from a whitelist — the only
+    endpoint that previously forwarded client JSON verbatim upstream."""
+
+    def _valid(self):
+        return {
+            "numOfAdult": 1, "numOfChild": 0, "numOfInfant": 0,
+            "promotionCode": None, "searchType": "ONE_WAY",
+            "segments": [{"segmentIndex": 1, "origin": "HAN", "destination": "SGN",
+                          "departureDate": "2026-07-18", "returnDate": None,
+                          "lastPosition": 0, "maxRecordOnPage": 10}],
+            "isSkyteam": False, "skyteamData": None, "airlineCode": "VN",
+        }
+
+    def test_valid_vn_payload_passes(self):
+        payload, err = api.sanitize_search_payload(self._valid())
+        self.assertIsNone(err)
+        self.assertEqual(payload["airlineCode"], "VN")
+        self.assertEqual(payload["segments"][0]["origin"], "HAN")
+        self.assertIsNone(payload["skyteamData"])
+
+    def test_valid_partner_payload_passes(self):
+        body = self._valid()
+        body["airlineCode"] = "CI"
+        body["isSkyteam"] = True
+        body["skyteamData"] = {"id": "abc-123", "airlineName": "China Airlines",
+                               "iataCode": "CI", "icaoCode": "CAL"}
+        payload, err = api.sanitize_search_payload(body)
+        self.assertIsNone(err)
+        self.assertEqual(payload["skyteamData"]["iataCode"], "CI")
+
+    def test_unknown_fields_are_dropped(self):
+        body = self._valid()
+        body["injected"] = {"evil": True}
+        body["skyteamData"] = {"iataCode": "CI", "extra": "smuggled"}
+        payload, err = api.sanitize_search_payload(body)
+        self.assertIsNone(err)
+        self.assertNotIn("injected", payload)
+        self.assertNotIn("extra", payload["skyteamData"])
+
+    def test_airport_injection_rejected(self):
+        body = self._valid()
+        body["segments"][0]["origin"] = "HAN/../x"
+        payload, err = api.sanitize_search_payload(body)
+        self.assertIsNone(payload)
+
+    def test_bad_dates_and_types_rejected(self):
+        for mutate in (
+            lambda b: b["segments"][0].update(departureDate="18/07/2026"),
+            lambda b: b.update(searchType="'; DROP"),
+            lambda b: b.update(numOfAdult="1"),      # string, not int
+            lambda b: b.update(numOfAdult=True),     # bool is not a count
+            lambda b: b.update(segments=[]),
+            lambda b: b.update(segments="x"),
+            lambda b: b.update(airlineCode="VNXX"),
+            lambda b: b.update(promotionCode="a" * 50),
+            lambda b: b.update(skyteamData="not-a-dict"),
+        ):
+            body = self._valid()
+            mutate(body)
+            payload, _err = api.sanitize_search_payload(body)
+            self.assertIsNone(payload, f"should reject: {body}")
+
+    def test_oversized_segment_list_rejected(self):
+        body = self._valid()
+        body["segments"] = body["segments"] * 5
+        payload, _err = api.sanitize_search_payload(body)
+        self.assertIsNone(payload)
+
+
+class TestGeneralRateLimit(unittest.TestCase):
+    """Generalized per-IP buckets: public estimates and booking lookups are
+    throttled independently of login (Redis forced unavailable)."""
+
+    def setUp(self):
+        self._orig = api._redis_incr_with_expiry
+        api._redis_incr_with_expiry = lambda key, window: None
+        api._LOGIN_ATTEMPTS.clear()
+
+    def tearDown(self):
+        api._redis_incr_with_expiry = self._orig
+        api._LOGIN_ATTEMPTS.clear()
+
+    def test_public_bucket_blocks_after_limit(self):
+        ip = "pub-ip-1"
+        for _ in range(api.PUBLIC_RATE_LIMIT):
+            self.assertFalse(api.rate_limited("public", ip, api.PUBLIC_RATE_LIMIT,
+                                              api.PUBLIC_RATE_WINDOW_SECONDS, now=100.0))
+        self.assertTrue(api.rate_limited("public", ip, api.PUBLIC_RATE_LIMIT,
+                                         api.PUBLIC_RATE_WINDOW_SECONDS, now=100.0))
+
+    def test_booking_bucket_blocks_after_limit(self):
+        ip = "book-ip-1"
+        for _ in range(api.BOOKING_RATE_LIMIT):
+            self.assertFalse(api.rate_limited("booking", ip, api.BOOKING_RATE_LIMIT,
+                                              api.BOOKING_RATE_WINDOW_SECONDS, now=200.0))
+        self.assertTrue(api.rate_limited("booking", ip, api.BOOKING_RATE_LIMIT,
+                                         api.BOOKING_RATE_WINDOW_SECONDS, now=200.0))
+
+    def test_buckets_are_independent(self):
+        # Exhausting the login bucket must not affect the public bucket for
+        # the same IP, and vice versa.
+        ip = "shared-ip"
+        for _ in range(api.LOGIN_RATE_LIMIT + 1):
+            api.login_rate_limited(ip, now=300.0)
+        self.assertFalse(api.rate_limited("public", ip, api.PUBLIC_RATE_LIMIT,
+                                          api.PUBLIC_RATE_WINDOW_SECONDS, now=300.0))
+
+    def test_window_expiry(self):
+        ip = "pub-ip-2"
+        for _ in range(api.PUBLIC_RATE_LIMIT):
+            api.rate_limited("public", ip, api.PUBLIC_RATE_LIMIT,
+                             api.PUBLIC_RATE_WINDOW_SECONDS, now=400.0)
+        self.assertFalse(api.rate_limited(
+            "public", ip, api.PUBLIC_RATE_LIMIT, api.PUBLIC_RATE_WINDOW_SECONDS,
+            now=400.0 + api.PUBLIC_RATE_WINDOW_SECONDS + 1))
 
 
 if __name__ == "__main__":

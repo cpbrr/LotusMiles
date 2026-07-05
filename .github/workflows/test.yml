@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
 
+# Least privilege: this workflow only reads the repo. (The default GITHUB_TOKEN
+# can carry write scopes depending on repo settings — never rely on that.)
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -14,6 +19,9 @@ jobs:
         python-version: ["3.9", "3.12"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          # No git pushes happen here; don't leave a usable token in .git/config.
+          persist-credentials: false
 
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
@@ -24,7 +32,45 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Compile check
-        run: python -m py_compile api/index.py server.py
+        run: python -m py_compile api/index.py server.py scripts/sync_data.py
+
+      - name: Validate JSON configs and data files
+        run: |
+          for f in vercel.json data/*.json .claude/launch.json; do
+            [ -f "$f" ] || continue
+            python -m json.tool "$f" > /dev/null || { echo "Invalid JSON: $f"; exit 1; }
+            echo "OK: $f"
+          done
 
       - name: Run security regression tests
         run: python -m unittest discover tests -v
+
+  js-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Syntax-check all frontend modules
+        run: |
+          set -e
+          for f in public/js/*.js; do
+            node --check "$f"
+            echo "OK: $f"
+          done
+
+      - name: Guard against secrets/tokens committed into the frontend
+        # The frontend must never contain credentials: no hardcoded bearer
+        # tokens, no API keys, no persisted-credential patterns.
+        run: |
+          set -e
+          ! grep -rEn "localStorage\.(setItem|\[)['\"](token|password|bearer)" public/js/ || {
+            echo "Frontend persists credential material — forbidden."; exit 1; }
+          ! grep -rEni "(api[_-]?key|secret[_-]?key)\s*[:=]\s*['\"][A-Za-z0-9+/=_-]{16,}" public/ || {
+            echo "Possible hardcoded secret in public/ — review before merging."; exit 1; }
+          echo "No credential persistence or hardcoded secrets detected."

@@ -19,6 +19,11 @@ name: Sync VNA data
 on:
   workflow_dispatch:
 
+# Default the whole workflow to read-only; only the sync job below elevates
+# to contents:write (it must push the refreshed data files).
+permissions:
+  contents: read
+
 concurrency:
   group: sync-vna-data
   cancel-in-progress: false
