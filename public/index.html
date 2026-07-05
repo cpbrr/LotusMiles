@@ -3,6 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Mobile browsers paint the very-top pull-down overscroll strip (and the
+     address-bar chrome behind it) from theme-color, not from the page's own
+     CSS background -- without this, light mode shows a white flash at the
+     top no matter what html/body{background} says. Kept in sync with the
+     current theme (light/dark toggle, not just OS preference) in
+     utils.js/applyTheme(). -->
+<meta name="theme-color" id="themeColorMeta" content="#e9edf4">
 <title>Lotusmiles Hub</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/css/app.css">
