@@ -187,4 +187,4 @@ python -m unittest discover tests
 
 ## License
 
-[GPL-3.0](LICENSE).
+[MIT](LICENSE).
