@@ -1771,20 +1771,19 @@ class ApiHandler(BaseHTTPRequestHandler):
             if status == 200:
                 tok = find_token(parsed_body) if parsed_body is not None else None
                 if tok:
-                    self._send_obj(200, {"success": True, "token": tok, "raw": parsed_body})
+                    # Only the token goes back — never the full upstream account
+                    # payload (name, DOB, etc. can ride in this response).
+                    self._send_obj(200, {"success": True, "token": tok})
                 else:
                     msg = (_find_key(parsed_body, "message") or _find_key(parsed_body, "error")
-                           or "Login succeeded but no token field was found in the response. "
-                              "Check the raw response in developer tools.")
-                    self._send_obj(200, {"success": False, "message": msg, "raw": parsed_body})
+                           or "Login succeeded but no token field was found in the response.")
+                    self._send_obj(200, {"success": False, "message": msg})
                 return
 
-            # Upstream rejected the login — surface its message.
+            # Upstream rejected the login — surface its message only.
             msg = (_find_key(parsed_body, "message") or _find_key(parsed_body, "error")
                    or f"Login failed (HTTP {status}).") if parsed_body is not None else f"Login failed (HTTP {status})."
-            self._send_obj(status if status else 502,
-                           {"success": False, "message": msg,
-                            "raw": parsed_body if parsed_body is not None else body})
+            self._send_obj(status if status else 502, {"success": False, "message": msg})
             return
 
         if path == "/api/search":

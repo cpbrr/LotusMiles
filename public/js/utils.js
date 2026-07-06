@@ -143,7 +143,9 @@ function prettyDate(s){
   let y,m,d;
   if(/^\d{4}-\d{2}-\d{2}/.test(s)){ [y,m,d]=s.slice(0,10).split('-').map(Number); }
   else if(/^\d{2}\/\d{2}\/\d{4}$/.test(s)){ [d,m,y]=s.split('/').map(Number); }
-  else return s;
+  // Unrecognized shape: many callers dump this straight into innerHTML, so
+  // an upstream field that isn't actually a date must never carry HTML through.
+  else return escapeHtml(s);
   return `${d} ${months[m-1]} ${y}`;
 }
 // "2026-07-27T00:25" → {date:"27 Jul", time:"00:25"}
