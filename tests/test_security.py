@@ -339,6 +339,39 @@ class TestSecurityHeaders(unittest.TestCase):
             self.assertIn(header, api.API_SECURITY_HEADERS)
 
 
+class TestStaticCSP(unittest.TestCase):
+    def test_script_src_has_no_unsafe_inline(self):
+        # script-src 'self' (no 'unsafe-inline') is the main XSS backstop on
+        # a page that handles credentials — see the CSP comment in index.py.
+        m = [d for d in api.STATIC_CSP.split(";") if d.strip().startswith("script-src")]
+        self.assertEqual(len(m), 1)
+        self.assertNotIn("unsafe-inline", m[0])
+        self.assertIn("'self'", m[0])
+
+    def test_frame_ancestors_none(self):
+        self.assertIn("frame-ancestors 'none'", api.STATIC_CSP)
+
+
+class TestAirlineList(unittest.TestCase):
+    def test_vn_synthetic_entry_added_exactly_once(self):
+        airlines = api._load_airlines_with_vn()
+        vn = [a for a in airlines if str(a.get("iataCode", "")).upper() == "VN"]
+        self.assertEqual(len(vn), 1)
+
+
+class TestUpstreamErrorMessages(unittest.TestCase):
+    def test_send_failure_never_echoes_url(self):
+        # Connection errors must not leak the request URL (it can carry PNRs
+        # and last names) — only a generic message plus the error class.
+        import urllib.request
+        req = urllib.request.Request(
+            "https://integration-middleware-website.vietnamairlines.com.invalid/api/v1/x?lastName=NGUYEN")
+        status, body = api._send(req)
+        self.assertEqual(status, 502)
+        self.assertNotIn("NGUYEN", body)
+        self.assertNotIn("lastName", body)
+
+
 class TestSearchSanitizer(unittest.TestCase):
     """The award-search body must be rebuilt from a whitelist — the only
     endpoint that previously forwarded client JSON verbatim upstream."""

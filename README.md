@@ -165,12 +165,12 @@ python -m unittest discover tests
   Promotions / Spent; expanding a flight row lazily fetches its qualifying
   miles, segments, itinerary and ticket number from the per-transaction
   detail API.
-- **Redeem Miles** — reward-flight search (by airline; the multi-carrier
-  by-airport mode is built but hidden pending polish), plus upgrade-cost and
-  excess-baggage calculators as sub-sections. Flight search is by-airline or by-airport (multi-carrier, multi-stop)
-  SkyTeam award availability, with a Google-Flights-style airlines filter
-  (select-all switch + per-airline "Only"), a persistent carrier-priority
-  order that ranks results, layover windows, and overnight-connection flags.
+- **Redeem Miles** — reward-flight search across SkyTeam award availability,
+  plus upgrade-cost and excess-baggage calculators as sub-sections. The
+  by-airline mode is live; a multi-carrier, multi-stop by-airport mode (with
+  a Google-Flights-style airlines filter, a persistent carrier-priority
+  order that ranks results, layover windows, and overnight-connection flags)
+  is built but hidden pending polish.
 - **Earn Miles** — accrual estimates on partner/alliance carriers,
   public API, no login needed.
 - Searchable dropdowns everywhere, light/dark theme toggle (persisted).
@@ -178,8 +178,13 @@ python -m unittest discover tests
 ## First-time setup
 
 1. Sign in (top-right pill) with your Vietnam Airlines account (email, phone
-   number, or membership number + password).
+   number, or membership number + password — or paste an existing bearer
+   token).
 2. The repo ships with pre-synced route and mileage caches. Refresh them
    every other week via the **Sync VNA data** GitHub Action (or
    `python scripts/sync_data.py` locally) — see "Refreshing route & mileage
    data" above.
+
+## License
+
+[GPL-3.0](LICENSE).
