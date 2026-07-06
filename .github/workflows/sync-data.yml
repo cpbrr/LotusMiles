@@ -1,5 +1,5 @@
-# One-click data refresh. Run it from any browser (desktop or mobile)
-# whenever you want fresh data:
+# Runs automatically at the start of every month, and can also be
+# triggered any time from any browser (desktop or mobile):
 #
 #   GitHub repo → Actions → "Sync VNA data" → Run workflow
 #
@@ -18,6 +18,8 @@ name: Sync VNA data
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "0 3 1 * *"
 
 # Default the whole workflow to read-only; only the sync job below elevates
 # to contents:write (it must push the refreshed data files).
