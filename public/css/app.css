@@ -43,8 +43,8 @@
   --topbar-bg:linear-gradient(90deg,#0e2a52,#1a4179);
   --topbar-text:#f4f6fa;
   --card-grad:linear-gradient(135deg,#f9fafc 0%,#e9eef6 45%,#d8e1ed 100%);
-  --tier-bg-a:rgba(185,151,91,.08);
-  --tier-bg-b:rgba(14,42,82,.06);
+  --tier-bg-a:rgba(185,151,91,.14);
+  --tier-bg-b:rgba(14,42,82,.11);
   --tier-bg-c:transparent;
 }
 
@@ -76,31 +76,63 @@
   --topbar-bg:linear-gradient(90deg,#101a2c,#16233a);
   --topbar-text:#e7ebf2;
   --card-grad:linear-gradient(135deg,#1d2531 0%,#283344 55%,#374153 100%);
-  --tier-bg-a:rgba(200,166,104,.08);
-  --tier-bg-b:rgba(80,130,200,.08);
+  --tier-bg-a:rgba(200,166,104,.14);
+  --tier-bg-b:rgba(80,130,200,.14);
   --tier-bg-c:transparent;
 }
 
 *{box-sizing:border-box;}
 html,body{margin:0;}
+/* Paint the root element too: rubber-band overscroll (iOS Safari et al.)
+   reveals the html background, which is UA-white unless set explicitly. */
+html{background:var(--bg-2);color-scheme:light;}
+html[data-theme="dark"]{color-scheme:dark;}
 body{
+  position:relative;
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   background:
     radial-gradient(circle at 12% 8%,var(--tier-bg-a),transparent 30rem),
     radial-gradient(circle at 88% 12%,var(--tier-bg-b),transparent 32rem),
     radial-gradient(circle at 50% 38%,var(--tier-bg-c),transparent 34rem),
     linear-gradient(180deg,var(--bg),var(--bg-2));
+  /* Some mobile browsers sample only body background-color for pull-down
+     overscroll, ignoring background images/gradients. Keep that canvas themed. */
+  background-color:var(--bg);
   color:var(--text);
   min-height:100vh;
   -webkit-font-smoothing:antialiased;
   transition:background .25s,color .25s;
 }
-body.tier-register{--tier-bg-a:rgba(255,255,255,.18);--tier-bg-b:rgba(205,215,228,.12);--tier-bg-c:rgba(236,84,150,.035);}
-body.tier-silver{--tier-bg-a:rgba(255,255,255,.18);--tier-bg-b:rgba(203,213,226,.14);--tier-bg-c:rgba(236,84,150,.035);}
-body.tier-titanium{--tier-bg-a:rgba(151,162,176,.12);--tier-bg-b:rgba(112,124,141,.09);--tier-bg-c:rgba(236,84,150,.032);}
-body.tier-gold{--tier-bg-a:rgba(209,173,79,.11);--tier-bg-b:rgba(255,236,177,.075);--tier-bg-c:rgba(169,134,59,.045);}
-body.tier-platinum{--tier-bg-a:rgba(0,0,0,.045);--tier-bg-b:rgba(80,89,104,.07);--tier-bg-c:rgba(236,84,150,.03);}
-body.tier-million{--tier-bg-a:rgba(0,0,0,.045);--tier-bg-b:rgba(213,171,76,.085);--tier-bg-c:rgba(247,236,208,.04);}
+/* Real fix for the top-only rubber-band overscroll flash on mobile Safari:
+   .topbar below is `position:sticky; top:0`, and WebKit has a long-standing
+   compositing quirk where a sticky element pinned at the very top interferes
+   with how the page background gets extended into the TOP bounce region
+   specifically (the bottom bounce has no sticky element near it, so it was
+   never affected). Setting html/body background alone doesn't survive that
+   compositing gap. A `position:fixed` full-viewport layer is unaffected by
+   the bounce transform entirely and reliably stays put behind everything,
+   so it paints correctly in both directions regardless of theme. */
+body::before{
+  content:"";
+  position:fixed;
+  inset:0;
+  z-index:-1;
+  pointer-events:none;
+  background:
+    radial-gradient(circle at 12% 8%,var(--tier-bg-a),transparent 30rem),
+    radial-gradient(circle at 88% 12%,var(--tier-bg-b),transparent 32rem),
+    radial-gradient(circle at 50% 38%,var(--tier-bg-c),transparent 34rem),
+    linear-gradient(180deg,var(--bg),var(--bg-2));
+  background-color:var(--bg);
+}
+/* Tier-tinted page glow — deliberately vivid so each rank's color reads
+   clearly against the base background, not just a faint hint. */
+body.tier-register{--tier-bg-a:rgba(255,255,255,.30);--tier-bg-b:rgba(205,215,228,.20);--tier-bg-c:rgba(236,84,150,.06);}
+body.tier-silver{--tier-bg-a:rgba(255,255,255,.30);--tier-bg-b:rgba(203,213,226,.22);--tier-bg-c:rgba(236,84,150,.06);}
+body.tier-titanium{--tier-bg-a:rgba(151,162,176,.22);--tier-bg-b:rgba(112,124,141,.16);--tier-bg-c:rgba(236,84,150,.055);}
+body.tier-gold{--tier-bg-a:rgba(209,173,79,.20);--tier-bg-b:rgba(255,236,177,.14);--tier-bg-c:rgba(169,134,59,.08);}
+body.tier-platinum{--tier-bg-a:rgba(0,0,0,.09);--tier-bg-b:rgba(80,89,104,.13);--tier-bg-c:rgba(236,84,150,.055);}
+body.tier-million{--tier-bg-a:rgba(0,0,0,.09);--tier-bg-b:rgba(213,171,76,.16);--tier-bg-c:rgba(247,236,208,.07);}
 /* Generous bottom padding so dropdown panels near the fold always have
    room to open (and the page can scroll them fully into view). */
 .wrap{max-width:1120px;margin:0 auto;padding:0 20px 280px;}
@@ -116,13 +148,23 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.045);--tier-bg-b:rgba(213,171,76,.085)
   max-width:1120px;margin:0 auto;padding:0 20px;height:60px;
   display:flex;align-items:center;gap:22px;
 }
-.brand{display:flex;align-items:center;gap:11px;font-weight:700;font-size:16.5px;letter-spacing:.2px;white-space:nowrap;}
+/* On desktop .topbar-top dissolves so brand / tabs / actions share one flex
+   row; on mobile it becomes a real row of its own (see the media query). */
+.topbar-top{display:contents;}
+.topbar-actions{order:2;}
+/* The brand is a <button> that navigates home — reset button chrome. */
+.brand{
+  display:flex;align-items:center;gap:11px;font-weight:700;font-size:16.5px;letter-spacing:.2px;white-space:nowrap;
+  background:none;border:none;padding:0;color:inherit;font-family:inherit;text-align:left;cursor:pointer;
+}
 .brand .logo{
-  width:34px;height:34px;border-radius:50%;
-  background:radial-gradient(circle at 35% 30%,#d8b878,var(--gold-2));
-  display:flex;align-items:center;justify-content:center;font-size:17px;color:#fff;
+  width:34px;height:34px;border-radius:50%;flex:0 0 auto;
+  background:linear-gradient(135deg,#1c4078,#0b2148);
+  border:1px solid rgba(226,178,106,.5);
+  display:flex;align-items:center;justify-content:center;
   box-shadow:0 2px 8px rgba(0,0,0,.3);
 }
+.brand .logo svg{width:21px;height:21px;display:block;}
 .brand small{display:block;font-size:10px;font-weight:600;letter-spacing:1.6px;opacity:.65;text-transform:uppercase;}
 
 .nav-tabs{display:flex;gap:2px;height:100%;flex:1;}
@@ -135,10 +177,6 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.045);--tier-bg-b:rgba(213,171,76,.085)
 }
 .nav-tabs button:hover{opacity:.92;}
 .nav-tabs button.active{opacity:1;border-bottom-color:var(--gold);}
-.nav-tabs button.active::before{
-  content:"\2740";font-size:12px;line-height:1;color:var(--gold);
-  filter:drop-shadow(0 1px 1px rgba(0,0,0,.25));
-}
 
 .topbar-actions{display:flex;align-items:center;gap:10px;}
 .theme-btn{
@@ -194,6 +232,10 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.045);--tier-bg-b:rgba(213,171,76,.085)
 }
 .seg button.active{background:var(--primary);color:#fff;box-shadow:0 3px 10px var(--primary-soft);}
 .seg button:not(.active):hover{color:var(--text);}
+/* page-level segmented control (Redeem Miles sub-sections) — sits above the
+   cards instead of inside one */
+.page-seg{margin-bottom:14px;background:var(--panel);box-shadow:var(--shadow-1);}
+.card-desc{font-size:12px;color:var(--muted);margin:-4px 4px 12px;}
 
 /* ---- field strip ---- */
 .fields{
@@ -312,7 +354,10 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.045);--tier-bg-b:rgba(213,171,76,.085)
 .ss-search .ss-search-icon{color:var(--muted-2);font-size:14px;flex:0 0 auto;}
 .ss-search input{
   flex:1;background:transparent;border:none;outline:none;color:var(--text);
-  font-size:14px;min-width:0;
+  /* Mobile Safari/Chrome auto-zoom the whole page on focusing any text
+     input smaller than 16px -- and never zoom back out on blur, leaving
+     the page stuck zoomed in. 16px is the threshold, not a design choice. */
+  font-size:16px;min-width:0;
 }
 .ss-search input::placeholder{color:var(--muted-2);}
 .ss-list{overflow-y:auto;overflow-x:hidden;max-height:420px;padding:2px 5px 6px;}
@@ -429,7 +474,9 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.045);--tier-bg-b:rgba(213,171,76,.085)
 @keyframes fade{from{opacity:0;}to{opacity:1;}}
 @keyframes fade-out{from{opacity:1;}to{opacity:0;}}
 .modal{
-  width:100%;max-width:430px;background:var(--panel);
+  /* Wide enough for all 4 sign-in method chips (Email / Phone number /
+     Card number / Bearer token) to sit on one row. */
+  width:100%;max-width:500px;background:var(--panel);
   border:1px solid var(--border-2);border-radius:16px;padding:24px;position:relative;
   box-shadow:var(--shadow-pop);animation:pop .18s ease;
 }
@@ -451,13 +498,23 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.045);--tier-bg-b:rgba(213,171,76,.085)
 .row{display:flex;gap:12px;flex-wrap:wrap;}
 .row > .ifield{flex:1;min-width:180px;}
 .ifield label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600;}
-.ifield input,.ifield select{
+.ifield input,.ifield select,.ifield textarea{
   width:100%;padding:10px 12px;background:var(--field);border:1px solid var(--border);
-  border-radius:8px;color:var(--text);font-size:14px;outline:none;
+  border-radius:8px;color:var(--text);
+  /* 16px, not smaller -- mobile browsers auto-zoom the page on focusing any
+     text input under that size, and never zoom back out on blur. */
+  font-size:16px;outline:none;
 }
-.ifield input:focus,.ifield select:focus{border-color:var(--primary);}
+.ifield textarea{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:16px;resize:vertical;}
+.ifield input:focus,.ifield select:focus,.ifield textarea:focus{border-color:var(--primary);}
 .token-row{display:flex;gap:8px;}
 .token-row input{flex:1;}
+/* small confirmation dialog (sign-out) */
+.modal-sm{max-width:360px;}
+.confirm-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;}
+.confirm-actions .btn{min-width:96px;}
+.btn.danger{background:var(--red);border-color:var(--red);color:#fff;}
+.btn.danger:hover{background:#b32f3f;border-color:#b32f3f;color:#fff;}
 .btn{
   background:var(--panel);border:1px solid var(--border-2);color:var(--text);
   padding:10px 16px;border-radius:8px;font-size:13px;cursor:pointer;transition:.15s;font-weight:600;
@@ -480,6 +537,8 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.045);--tier-bg-b:rgba(213,171,76,.085)
 .result-section > summary::before{content:"▸ ";color:var(--muted-2);}
 .result-section[open] > summary::before{content:"▾ ";}
 .result-section[open] > summary{border-bottom:1px solid var(--border);}
+/* non-collapsible variant: the single-route by-airline result */
+.result-section > .section-head{padding:14px 18px;border-bottom:1px solid var(--border);}
 .section-body{padding:14px 16px 16px;}
 .section-title{
   font-size:14px;font-weight:700;margin:0;display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;
@@ -561,12 +620,38 @@ body.tier-million{--tier-bg-a:rgba(0,0,0,.045);--tier-bg-b:rgba(213,171,76,.085)
 .cabin.empty .cabin-name{color:var(--muted-2);}
 .cabin.empty .miles{color:var(--muted-2);font-size:15px;font-weight:600;}
 
+/* ---- award-search redemption estimate (public, no login) ----
+   Reuses the exact .cabin economy/premium_economy/business gradients from
+   the real search results above, rendered inline in the search card (no
+   extra bordered box) so it reads as part of the form, and visually matches
+   the results once the user does sign in and search. */
+.estimate-area{margin:12px 6px 2px;}
+.estimate-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 10px;flex-wrap:wrap;}
+.estimate-title{font-size:13.5px;font-weight:700;}
+.estimate-season{font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;}
+.estimate-season.peak{color:var(--red);background:rgba(204,61,77,.1);border:1px solid rgba(204,61,77,.3);}
+.estimate-season.regular{color:var(--green);background:rgba(30,158,106,.1);border:1px solid rgba(30,158,106,.3);}
+.estimate-classes{display:flex;border-radius:10px;overflow:hidden;box-shadow:var(--shadow-1);}
+.estimate-classes .cabin{width:auto;flex:1;border-left-color:rgba(0,0,0,.15);}
+.estimate-classes .cabin:first-child{border-left:none;}
+.estimate-skel{display:flex;gap:1px;border-radius:10px;overflow:hidden;}
+.estimate-skel .skel{flex:1;height:88px;border-radius:0;}
+.estimate-cta{width:100%;margin-top:12px;}
+.estimate-status{margin-top:8px;}
+.estimate-status:empty{display:none;}
+
 .empty-row{
   background:var(--panel);border:1px dashed var(--border-2);border-radius:var(--radius-sm);
   padding:18px 20px;color:var(--muted);font-size:13.5px;
 }
 
 /* ---- debug ---- */
+/* Developer tools are hidden unless the server confirms the signed-in
+   account is the deployment owner (body.is-admin, set by refreshAdminStatus
+   in auth.js). Cosmetic only — the dev API endpoints enforce the same check
+   server-side. */
+details.debug{display:none;}
+body.is-admin details.debug{display:block;}
 details.debug{margin-top:30px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--panel);box-shadow:var(--shadow-1);}
 details.debug > summary{cursor:pointer;color:var(--muted);font-size:13px;padding:14px 16px;list-style:none;}
 details.debug > summary::-webkit-details-marker{display:none;}
@@ -583,14 +668,6 @@ details.debug[open] > summary::before{content:"▾ ";}
 .debug pre .jnum{color:#fbbf24;}
 .debug pre .jbool{color:#f472b6;}
 .debug pre .jnull{color:#94a3b8;font-style:italic;}
-.debug-actions{display:flex;gap:14px;flex-wrap:wrap;}
-.debug-action{flex:1;min-width:220px;display:flex;flex-direction:column;gap:6px;}
-.debug-action .btn{align-self:flex-start;}
-.debug-desc{margin:0;font-size:11.5px;line-height:1.5;color:var(--muted-2);}
-.debug-desc code{
-  background:var(--field);border:1px solid var(--border);border-radius:4px;
-  padding:1px 5px;font-size:11px;color:var(--muted);
-}
 
 /* ---- sync progress bar ---- */
 .sync-progress{margin-top:10px;}
@@ -619,11 +696,7 @@ details.debug[open] > summary::before{content:"▾ ";}
   background:var(--panel);
   border:1px solid var(--border);border-radius:var(--radius-sm);padding:18px 20px;box-shadow:var(--shadow-1);
 }
-.stat-card .stat-label{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;font-weight:600;margin-bottom:12px;}
-.stat-card .stat-icon{
-  width:32px;height:32px;border-radius:50%;background:var(--primary-soft);
-  display:flex;align-items:center;justify-content:center;font-size:15px;flex:0 0 auto;
-}
+.stat-card .stat-label{color:var(--muted);font-size:13px;font-weight:600;margin-bottom:12px;}
 .stat-card .stat-value{font-size:30px;font-weight:800;letter-spacing:-.5px;}
 
 /* ---- custom dropdown date picker ---- */
@@ -689,6 +762,10 @@ details.debug[open] > summary::before{content:"▾ ";}
 .calc-btn:hover{transform:translateY(-1px);box-shadow:var(--shadow-2);}
 .calc-btn:active{transform:translateY(0);}
 .calc-btn:disabled{opacity:.75;cursor:not-allowed;transform:none;}
+.calc-btn.is-calculated{
+  background:linear-gradient(135deg,#9aa6b7,#7b8798);
+  box-shadow:none;
+}
 .calc-btn.is-loading .calc-btn-label::before{
   content:"";display:inline-block;width:14px;height:14px;margin-right:9px;
   border-radius:50%;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;
@@ -720,8 +797,13 @@ details.debug[open] > summary::before{content:"▾ ";}
   content:"";position:absolute;right:-70px;top:-90px;width:280px;height:280px;border-radius:50%;
   background:radial-gradient(circle,rgba(255,255,255,.24),transparent 65%);pointer-events:none;
 }
+/* Watermark: the site lotus (same artwork as the header/favicon), masked so
+   it always tints with the card's own text color per tier. */
 .mcard::before{
-  content:"\2740";position:absolute;right:22px;bottom:14px;font-size:64px;opacity:.14;pointer-events:none;
+  content:"";position:absolute;right:16px;bottom:10px;width:94px;height:94px;opacity:.15;pointer-events:none;
+  background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='%23000'%3E%3Cpath d='M32,7C38,16.5,38,27,32,38.5C26,27,26,16.5,32,7Z'/%3E%3Cpath d='M14.5,13C24,16,30,24,31.4,36.5C21.5,32.5,15.5,24,14.5,13Z'/%3E%3Cpath d='M49.5,13C40,16,34,24,32.6,36.5C42.5,32.5,48.5,24,49.5,13Z'/%3E%3Cpath d='M5,31C13.5,28.5,24,31.5,30.2,40C20.5,43.5,10,40,5,31Z'/%3E%3Cpath d='M59,31C50.5,28.5,40,31.5,33.8,40C43.5,43.5,54,40,59,31Z'/%3E%3Cpath d='M13,47.5C22,42,42,42,51,47.5C42,53.5,22,53.5,13,47.5Z'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='%23000'%3E%3Cpath d='M32,7C38,16.5,38,27,32,38.5C26,27,26,16.5,32,7Z'/%3E%3Cpath d='M14.5,13C24,16,30,24,31.4,36.5C21.5,32.5,15.5,24,14.5,13Z'/%3E%3Cpath d='M49.5,13C40,16,34,24,32.6,36.5C42.5,32.5,48.5,24,49.5,13Z'/%3E%3Cpath d='M5,31C13.5,28.5,24,31.5,30.2,40C20.5,43.5,10,40,5,31Z'/%3E%3Cpath d='M59,31C50.5,28.5,40,31.5,33.8,40C43.5,43.5,54,40,59,31Z'/%3E%3Cpath d='M13,47.5C22,42,42,42,51,47.5C42,53.5,22,53.5,13,47.5Z'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;
 }
 .mcard.tier-register,.mcard.tier-silver{
   background:
@@ -883,7 +965,7 @@ details.debug[open] > summary::before{content:"▾ ";}
   display:flex;gap:8px;align-items:center;background:var(--field);border:1px dashed var(--border-2);
   border-radius:9px;padding:9px 12px;margin-top:8px;
 }
-.invite-box input{flex:1;background:transparent;border:none;outline:none;color:var(--muted);font-size:12px;min-width:0;}
+.invite-box input{flex:1;background:transparent;border:none;outline:none;color:var(--muted);font-size:16px;min-width:0;}
 
 /* ---- upcoming flights sidebar ---- */
 .flights-side{position:sticky;top:76px;}
@@ -986,6 +1068,110 @@ details.debug[open] > summary::before{content:"▾ ";}
 /* lists inside floating panels shrink with the panel's dynamic max-height */
 .dd-panel .ss-list,.dd-panel .alf-list,.dd-panel .pri-list{flex:1 1 auto;min-height:0;}
 
+/* ---- miles activity (transaction history) ---- */
+.txn-filters{display:flex;gap:6px;margin-bottom:12px;background:var(--field);border:1px solid var(--border);border-radius:10px;padding:4px;flex-wrap:wrap;}
+.txn-filters button{
+  flex:1;min-width:64px;border:none;background:transparent;color:var(--muted);font-size:12.5px;font-weight:650;
+  padding:8px 6px;border-radius:7px;cursor:pointer;transition:.15s;white-space:nowrap;
+}
+.txn-filters button.active{background:var(--panel);color:var(--text);box-shadow:var(--shadow-1);}
+.txn-filters button:not(.active):hover{color:var(--text);}
+.txn{
+  background:var(--panel);border:1px solid var(--border);border-radius:var(--radius-sm);
+  box-shadow:var(--shadow-1);margin-bottom:8px;overflow:hidden;transition:border-color .15s;
+}
+.txn:hover{border-color:var(--border-2);}
+.txn.open{border-color:var(--primary);}
+.txn-head{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer;}
+/* Marker circle: a text + (miles in) or − (miles out), tinted to match the
+   row's amount color — no emoji. */
+.txn-ico{
+  flex:0 0 auto;width:34px;height:34px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:18px;font-weight:800;line-height:1;
+  color:var(--green);background:rgba(30,158,106,.12);
+}
+.txn[data-kind="spent"] .txn-ico{color:var(--red);background:rgba(204,61,77,.1);}
+.txn-main{flex:1;min-width:0;}
+.txn-type{font-size:13.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.txn-sub{font-size:11.5px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.txn-amounts{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:0 0 auto;}
+.txn-award-label{font-size:9.5px;font-weight:700;color:var(--muted-2);text-transform:uppercase;letter-spacing:.5px;}
+.txn-miles{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.2px;}
+.txn-miles.pos{color:var(--green);}
+.txn-miles.neg{color:var(--red);}
+/* Qualifying miles get their own pill (not just a fainter caption) so it
+   reads as a distinct metric from the award-miles number above it. */
+.txn-qual{
+  font-size:10.5px;font-weight:700;color:var(--primary-2);white-space:nowrap;
+  background:var(--primary-soft);border:1px solid var(--primary);border-radius:999px;padding:2px 8px;
+}
+.txn-head .caret{flex:0 0 auto;color:var(--muted-2);font-size:11px;transition:transform .15s;}
+.txn.open .txn-head .caret{transform:rotate(180deg);}
+.txn-detail{border-top:1px solid var(--border);padding:12px 15px;background:var(--panel-2);font-size:12.5px;}
+/* Label and value sit side by side in a fixed grid (not pushed to opposite
+   edges) so the eye never has to travel across the whole card to connect a
+   label with its number. */
+.txn-detail .drow{display:grid;grid-template-columns:160px 1fr;gap:2px 18px;padding:4px 0;}
+.txn-detail .drow .k{color:var(--muted);}
+.txn-detail .drow .v{font-weight:650;text-align:left;overflow-wrap:anywhere;}
+.txn-detail .loading{color:var(--muted);padding:4px 0;}
+.txn-more{
+  width:100%;margin-top:6px;background:transparent;border:1px dashed var(--border-2);color:var(--muted);
+  font-size:12.5px;font-weight:650;padding:10px;border-radius:10px;cursor:pointer;transition:.15s;
+}
+.txn-more:hover{color:var(--primary-2);border-color:var(--primary);}
+.txn-note{font-size:11.5px;color:var(--muted-2);margin:10px 2px 0;}
+
+/* ---- upgrade / baggage calculator result rows ----
+   Stacked full-width bars, label left / miles right, tinted with the same
+   cabin palette the award-search cells use (gold = into Business, purple =
+   into Premium Economy, teal = baggage/economy services). */
+.xcalc-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px;flex-wrap:wrap;}
+.xcalc-route{font-size:14px;font-weight:700;}
+.xcalc-sub{font-size:12px;color:var(--muted);margin-bottom:10px;}
+.xrow{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  border-radius:12px;padding:16px 20px;margin-bottom:10px;color:#fff;box-shadow:var(--shadow-1);
+}
+.xrow.to-b{background:linear-gradient(90deg,var(--cabin-biz-1),var(--cabin-biz-2));}
+.xrow.to-p{background:linear-gradient(90deg,var(--cabin-pey-1),var(--cabin-pey-2));}
+.xrow.bag{background:linear-gradient(90deg,var(--cabin-eco-1),var(--cabin-eco-2));}
+.xrow-label{font-size:14px;font-weight:700;color:rgba(255,255,255,.95);min-width:0;overflow-wrap:anywhere;}
+.xrow-miles{font-size:22px;font-weight:800;letter-spacing:-.3px;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.xrow-miles small{font-size:12px;font-weight:600;color:rgba(255,255,255,.8);}
+
+/* ---- site footer ---- */
+.site-footer{
+  max-width:1120px;margin:0 auto;padding:20px 20px 30px;border-top:1px solid var(--border);
+  color:var(--muted-2);font-size:11.5px;line-height:1.65;text-align:center;
+}
+.site-footer p{margin:0 0 6px;}
+.site-footer b{color:var(--muted);}
+
+.trust-details{
+  margin-top:10px;text-align:left;max-width:560px;margin-left:auto;margin-right:auto;
+  border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--panel);
+  padding:2px 14px;
+}
+.trust-details summary{
+  cursor:pointer;padding:10px 2px;font-size:12px;font-weight:650;color:var(--muted);
+  list-style:none;
+}
+.trust-details summary::-webkit-details-marker{display:none;}
+.trust-details summary::before{content:"▸ ";color:var(--muted-2);}
+.trust-details[open] summary::before{content:"▾ ";}
+.trust-body{padding:2px 2px 12px;}
+.trust-body ul{margin:4px 0 0;padding-left:18px;}
+.trust-body li{margin-bottom:8px;font-size:11.5px;line-height:1.6;}
+.trust-body code{
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;
+  background:var(--field);border:1px solid var(--border);border-radius:4px;padding:1px 5px;
+}
+.trust-build{margin-top:10px;padding-top:10px;border-top:1px dashed var(--border);font-size:11px;}
+.trust-build a{color:var(--primary-2);text-decoration:none;font-weight:650;}
+.trust-build a:hover{text-decoration:underline;}
+
 /* ---- responsive ---- */
 @media(max-width:960px){
   .member-layout{grid-template-columns:1fr;}
@@ -994,19 +1180,82 @@ details.debug[open] > summary::before{content:"▾ ";}
   .info-grid{grid-template-columns:1fr;}
 }
 @media(max-width:780px){
-  .topbar-inner{height:auto;flex-wrap:wrap;padding:10px 14px;gap:10px;}
-  .nav-tabs{order:3;width:100%;overflow-x:auto;}
-  .nav-tabs button{padding:10px 12px;white-space:nowrap;}
+  /* Two-row header. Row 1 (.topbar-top) = brand on the left, theme / account
+     pill / sign out filling the space to the right of the logo. Row 2 = tabs
+     on their own full-width, horizontally-scrollable line. Block layout (not
+     flex-wrap) so the rows can never collapse into each other. */
+  .topbar-inner{display:block;height:auto;padding:0;}
+  .topbar-top{display:flex;align-items:center;gap:8px;padding:9px 12px 7px;}
+  .brand{flex:0 1 auto;min-width:0;font-size:13.5px;gap:7px;overflow:hidden;}
+  .brand .logo{width:27px;height:27px;}
+  .brand .logo svg{width:17px;height:17px;}
+  .brand small{display:none;}
+  .topbar-actions{margin-left:auto;gap:6px;flex-shrink:1;min-width:0;}
+  .theme-btn{width:28px;height:28px;font-size:12px;flex-shrink:0;}
+  .conn-pill{padding:5px 8px;font-size:11px;gap:5px;min-width:0;flex-shrink:1;}
+  #connText{max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .logout-pill{padding:5px 8px;font-size:11px;flex-shrink:0;}
+  .nav-tabs{display:flex;width:100%;overflow-x:auto;height:auto;scrollbar-width:none;padding:0 6px;}
+  .nav-tabs::-webkit-scrollbar{display:none;}
+  .nav-tabs button{padding:11px 12px;white-space:nowrap;height:auto;flex:0 0 auto;}
   .fields{flex-direction:column;}
   .fields > :first-child{border-radius:10px 10px 0 0;}
   .swap{transform:rotate(90deg);margin:-6px auto;}
   .go{padding:14px;border-radius:0 0 10px 10px;}
   .flight{flex-direction:column;}
-  .classes{border-top:1px solid var(--border);}
-  .cabin{flex:1;width:auto;flex-direction:row;justify-content:space-between;padding:12px 16px;border-left:none;}
+  .classes{
+    width:100%;flex-direction:column;border-top:1px solid var(--border);
+  }
+  .classes .cabin,
+  .estimate-classes .cabin{
+    width:100%;min-height:60px;flex:0 0 auto;display:grid;
+    grid-template-columns:minmax(0,1fr) auto auto;align-items:center;
+    column-gap:7px;padding:12px 14px;border-left:none;border-top:1px solid rgba(0,0,0,.15);
+  }
+  .classes .cabin:first-child,
+  .estimate-classes .cabin:first-child{border-top:none;}
+  .classes .cabin .cabin-name,
+  .estimate-classes .cabin .cabin-name{
+    min-width:0;text-align:left;overflow-wrap:anywhere;font-size:12px;
+  }
+  .classes .cabin .miles,
+  .estimate-classes .cabin .miles{
+    justify-self:end;white-space:nowrap;font-size:19px;
+  }
+  .classes .cabin .miles-l,
+  .estimate-classes .cabin .miles-l{justify-self:end;white-space:nowrap;}
+  .classes .cabin .seats{
+    position:static;grid-column:1/-1;justify-self:start;margin:0 0 4px;
+  }
   .endpoint.arr{text-align:left;}
-  .hero h1{font-size:25px;}
+  .hero{padding:24px 0 16px;}
+  .hero h1{font-size:24px;}
+  .hero p{font-size:13px;padding:0 6px;}
   .mileage-grid{grid-template-columns:1fr;}
   .stat-grid{grid-template-columns:1fr;}
   .mstat-grid{grid-template-columns:1fr;}
+  /* Redeem Miles sub-section switcher: three long labels — let them wrap
+     into two comfortable rows instead of crushing onto one. Reward Flights
+     (the main feature) takes the full top row; the two calculators share
+     the row below. Desktop keeps the single-row order. */
+  .page-seg{flex-wrap:wrap;}
+  .page-seg button{flex:1 1 46%;min-width:0;padding:9px 6px;font-size:12.5px;white-space:nowrap;}
+  .page-seg button[data-mode="airline"],
+  .page-seg button[data-mode="airport"]{flex:1 1 100%;}
+  /* calculator result rows */
+  .xrow{padding:13px 14px;border-radius:10px;}
+  .xrow-label{font-size:13px;}
+  .xrow-miles{font-size:18px;}
+  .xcalc-route{font-size:13px;}
+  /* estimate cabin tiles */
+  .estimate-classes{flex-direction:column;}
+  .estimate-skel{flex-direction:column;}
+  .estimate-skel .skel{height:58px;}
+  .estimate-classes .cabin .miles{font-size:17px;}
+  .estimate-classes .cabin .cabin-name{font-size:11px;}
+  /* miles-activity detail grid gets a narrower label column */
+  .txn-detail .drow{grid-template-columns:120px 1fr;}
+  .txn-head{gap:9px;padding:11px 12px;}
+  .txn-ico{width:30px;height:30px;font-size:16px;}
+  .mpanel{padding:14px 15px;}
 }

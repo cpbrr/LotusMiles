@@ -161,7 +161,7 @@ function tierBar(label, value, target, unit, gold){
       </div>
       <div class="tbar">
         <div class="tbar-fill${fillCls}" style="width:${pct.toFixed(1)}%"></div>
-        <span class="tbar-plane" style="left:${pct.toFixed(1)}%">✈</span>
+        <span class="tbar-plane" style="left:${pct.toFixed(1)}%">●</span>
       </div>
     </div>`;
 }
@@ -208,17 +208,17 @@ function renderMemberOverview(){
   let html = `
     <div class="mstat-grid">
       <div class="mstat">
-        <div class="l">💠 Available miles</div>
+        <div class="l">Available miles</div>
         <div class="v">${fmtNum(s.availableBonusMiles)}</div>
         <div class="s">redeemable now</div>
       </div>
       <div class="mstat">
-        <div class="l">📈 Qualifying miles</div>
+        <div class="l">Qualifying miles</div>
         <div class="v">${fmtNum(s.totalQualifyingMiles)}</div>
         <div class="s">period ends ${prettyDate(s.currentQualifyingPeriodEndDate)}</div>
       </div>
       <div class="mstat">
-        <div class="l">🧭 Qualifying segments</div>
+        <div class="l">Qualifying segments</div>
         <div class="v">${fmtNum(s.totalQualifyingSegments)}</div>
         <div class="s">this qualifying period</div>
       </div>
@@ -247,7 +247,7 @@ function renderMemberOverview(){
   const defaultGoal = (maintainDone && upgrade) ? 'upgrade' : 'maintain';
   html += `
     <div class="mpanel">
-      <h3>🏅 Tier progress</h3>
+      <h3>Tier progress</h3>
       <p class="sub">Qualifying period ${prettyDate(s.currentQualifyingPeriodStartDate)} – ${prettyDate(s.currentQualifyingPeriodEndDate)} · reach the miles <em>or</em> the segments target, whichever comes first.</p>
       <div class="tier-tabs" id="tierTabs">
         <button type="button" data-goal="maintain" class="${defaultGoal==='maintain'?'active':''}">Keep ${escapeHtml(s.currentTier||'tier')}</button>
@@ -260,7 +260,7 @@ function renderMemberOverview(){
   // Million Miler
   html += `
     <div class="mpanel">
-      <h3>🌏 Million Miler</h3>
+      <h3>Million Miler</h3>
       ${progBar('Lifetime qualifying miles', mmMiles, mmTarget,
         { note:`${fmtNum(s.neededMilesToMM)} miles to go · total lifetime miles (incl. bonus): ${fmtNum(s.totalLifetimeMiles)}` })}
     </div>`;
@@ -269,7 +269,7 @@ function renderMemberOverview(){
   if(exp.length){
     html += `
       <div class="mpanel">
-        <h3>⏳ Miles expiring</h3>
+        <h3>Miles expiring</h3>
         <table class="mtable">
           <thead><tr><th>Miles</th><th>Expire on</th></tr></thead>
           <tbody>
@@ -285,7 +285,7 @@ function renderMemberOverview(){
   // Travel snapshot (personalAchieve)
   html += `
     <div class="mpanel">
-      <h3>✈️ Last ${fmtNum(ach.periodRangeByMonth||12)} months</h3>
+      <h3>Last ${fmtNum(ach.periodRangeByMonth||12)} months</h3>
       <div class="mstat-grid" style="margin-bottom:0;">
         <div class="mstat"><div class="l">Trips</div><div class="v">${fmtNum(ach.totalItinerary)}</div></div>
         <div class="mstat"><div class="l">Airports visited</div><div class="v">${fmtNum(ach.totalAirport)}</div></div>
@@ -297,7 +297,7 @@ function renderMemberOverview(){
   if(p.mgmInviteLink){
     html += `
       <div class="mpanel">
-        <h3>🤝 Invite a friend</h3>
+        <h3>Invite a friend</h3>
         <p class="sub">Share your enrolment link — referred sign-ups can earn you bonus miles.</p>
         <div class="invite-box">
           <input type="text" readonly value="${escapeHtml(p.mgmInviteLink)}" id="mgmLinkInput">
@@ -345,7 +345,7 @@ function renderMemberProfile(){
 
   $('memberProfile').innerHTML = `
     <div class="mpanel">
-      <h3>👤 Personal information</h3>
+      <h3>Personal information</h3>
       <div class="info-grid">
         ${infoRow('Full name', escapeHtml(`${p.title?p.title+' ':''}${p.embossedName||''}`))}
         ${infoRow('Date of birth', prettyDate(p.dateOfBirth))}
@@ -355,7 +355,7 @@ function renderMemberProfile(){
       </div>
     </div>
     <div class="mpanel">
-      <h3>🛂 Travel document</h3>
+      <h3>Travel document</h3>
       <div class="info-grid">
         ${infoRow('Type', docType)}
         ${infoRow('Number', escapeHtml(doc.personalId||p.identityCardNumber||''))}
@@ -364,7 +364,7 @@ function renderMemberProfile(){
       </div>
     </div>
     <div class="mpanel">
-      <h3>✉️ Contact</h3>
+      <h3>Contact</h3>
       <div class="info-grid">
         ${infoRow('Email', `${email}${emailStatus}`)}
         ${infoRow('Phone', escapeHtml(phone))}
@@ -372,7 +372,7 @@ function renderMemberProfile(){
       </div>
     </div>
     <div class="mpanel">
-      <h3>🗂 Account</h3>
+      <h3>Account</h3>
       <div class="info-grid">
         ${infoRow('Membership no.', escapeHtml(p.mainIdentifier||s.identifierNo||''))}
         ${infoRow('Status', `<span class="${p.status==='A'?'badge-ok':'badge-warn'}">${escapeHtml(p.statusName||s.customerStatusName||'')}</span>`)}
@@ -400,7 +400,7 @@ function flightRowHtml(f){
     <div class="${f.flown?'fbubble-flown':''}">
       <div class="fbubble-route">
         <span class="ap">${escapeHtml(f.departAirport||'')}</span>
-        <span class="arrow"><span>✈</span></span>
+        <span class="arrow"><span>→</span></span>
         <span class="ap">${escapeHtml(f.arrivalAirport||'')}</span>
       </div>
       <div class="fbubble-sub">
@@ -501,7 +501,7 @@ function aircraftName(code){
   if(!code) return '';
   return AIRCRAFT_NAMES[String(code).toUpperCase()] || String(code);
 }
-function segChip(icon, text){ return `<span class="fchip">${icon} ${text}</span>`; }
+function segChip(text){ return `<span class="fchip">${text}</span>`; }
 
 function renderBookingDetail(resv, bag){
   const r = resv && resv.data && resv.data.reservation;
@@ -517,10 +517,10 @@ function renderBookingDetail(resv, bag){
     segs.forEach(sg=>{
       const dep = splitIsoDT(sg.departureDateTime), arr = splitIsoDT(sg.arrivalDateTime);
       const chips = [
-        sg.departureTerminalName ? segChip('🛫', `Terminal ${escapeHtml(sg.departureTerminalName)}`) : '',
-        sg.arrivalTerminalName ? segChip('🛬', `Terminal ${escapeHtml(sg.arrivalTerminalName)}`) : '',
-        sg.airEquipmentCode ? segChip('✈️', escapeHtml(aircraftName(sg.airEquipmentCode))) : '',
-        sg.flightTime ? segChip('⏱', durationStr(sg.flightTime)) : '',
+        sg.departureTerminalName ? segChip(`Dep terminal ${escapeHtml(sg.departureTerminalName)}`) : '',
+        sg.arrivalTerminalName ? segChip(`Arr terminal ${escapeHtml(sg.arrivalTerminalName)}`) : '',
+        sg.airEquipmentCode ? segChip(escapeHtml(aircraftName(sg.airEquipmentCode))) : '',
+        sg.flightTime ? segChip(durationStr(sg.flightTime)) : '',
       ].filter(Boolean).join('');
       html += `
         <div class="fseg">
@@ -571,16 +571,262 @@ function renderBookingDetail(resv, bag){
   return html || '<div class="loading">No details available.</div>';
 }
 
+/* ==========================================================================
+   Miles activity (transaction history)
+   One list call per group (E = earn, B = burn) when the tab is first opened
+   — both are cached server-side for a few minutes — merged into a single
+   date-sorted list. Only the first 5 rows render, with "Show more" paging
+   through the already-fetched data (no extra API calls).
+
+   Flight rows don't carry their flight number / route / qualifying miles in
+   the list response — only the per-transaction detail API has those — so a
+   detail call is fired for each *currently visible* flight row (not all 50)
+   as soon as it's rendered, and the row upgrades in place once it resolves.
+   Results are cached by transaction id so re-filtering / paging never
+   re-fetches one already seen. Expanding a row for the full detail panel
+   reuses that same cached fetch instead of issuing a second call.
+   ========================================================================== */
+
+const TXN_PAGE_SIZE = 5;
+let txnState = { loaded:false, loading:false, items:[], shown:TXN_PAGE_SIZE, filter:'all' };
+const txnDetailCache = {};        // id -> detail object (.data from the API), or {_error:true}
+const txnDetailFetching = new Set();
+
+// flight = miles earned by flying (Airline Issuance); promo = every other
+// earn transaction (mini-games, partners, OMC awards…); spent = redemptions.
+function txnKind(t){
+  if(String(t.transactionGroupCode).toUpperCase()==='B') return 'spent';
+  if(String(t.typeCode).toUpperCase()==='AI' || /airline/i.test(String(t.type||''))) return 'flight';
+  return 'promo';
+}
+const TXN_FILTERS = [
+  { id:'all',    label:'All' },
+  { id:'flight', label:'Flights' },
+  { id:'promo',  label:'Promotions' },
+  { id:'spent',  label:'Spent' },
+];
+// Text markers, not emoji: + for miles in, − for miles out (the row's
+// title already says whether it was a flight or a promotion).
+const TXN_ICONS = { flight:'+', promo:'+', spent:'−' };
+
+async function initTransactionsTab(forceRefresh){
+  if(txnState.loading) return;
+  if(txnState.loaded && !forceRefresh) return;
+  txnState.loading = true;
+  const box = $('memberActivity');
+  box.innerHTML = '<div class="skel" style="height:44px;margin-bottom:10px;"></div>'+
+    '<div class="skel" style="height:64px;margin-bottom:8px;"></div>'.repeat(5);
+  const q = forceRefresh ? '&refresh=1' : '';
+  try{
+    const [earn, burn] = await Promise.all([
+      fetchMemberJson('/api/member/transactions?group=E&maxResults=50'+q),
+      fetchMemberJson('/api/member/transactions?group=B&maxResults=50'+q),
+    ]);
+    const items = [...(earn.data||[]), ...(burn.data||[])];
+    // activityDate is "YYYY-MM-DD HH:MM:SS", so a string sort is a date sort.
+    items.sort((a,b)=>String(b.activityDate||'').localeCompare(String(a.activityDate||'')));
+    txnState.items = items;
+    txnState.loaded = true;
+    txnState.shown = TXN_PAGE_SIZE;
+    renderTransactions();
+  }catch(e){
+    if(e instanceof AuthExpiredError){ setConn(false); showMemberSignin(); return; }
+    box.innerHTML = `<div class="empty-row">Could not load miles activity: ${escapeHtml(e.message||'unknown error')}</div>`;
+  }finally{
+    txnState.loading = false;
+  }
+}
+
+function txnFiltered(){
+  if(txnState.filter==='all') return txnState.items;
+  return txnState.items.filter(t=>txnKind(t)===txnState.filter);
+}
+
+// Kicks off (once) the per-transaction detail fetch a flight row needs to
+// show its route/flight number/qualifying miles. Safe to call repeatedly —
+// a no-op once cached or already in flight. Re-renders the list in place
+// when the fetch resolves so the row upgrades from its loading state.
+function ensureTxnDetailLoaded(id){
+  if(txnDetailCache[id] || txnDetailFetching.has(id)) return;
+  txnDetailFetching.add(id);
+  fetchMemberJson(`/api/member/transactions/${encodeURIComponent(id)}`)
+    .then(j=>{ txnDetailCache[id] = j.data||{}; })
+    .catch(e=>{
+      txnDetailCache[id] = { _error:true };
+      if(e instanceof AuthExpiredError){ setConn(false); showMemberSignin(); }
+    })
+    .finally(()=>{
+      txnDetailFetching.delete(id);
+      // Only re-render if this row is still on screen (filter/paging may
+      // have moved on while the request was in flight).
+      if(document.querySelector(`#memberActivity .txn[data-id="${cssEscape(String(id))}"]`)) renderTransactions();
+    });
+}
+// document.querySelector CSS.escape shim: falls back to a conservative
+// manual escape on the rare runtime without window.CSS.escape.
+function cssEscape(s){
+  return (window.CSS && CSS.escape) ? CSS.escape(s) : s.replace(/[^a-zA-Z0-9_-]/g, '\\$&');
+}
+
+function txnRowHtml(t){
+  const kind = txnKind(t);
+  const miles = Number(t.bonusMiles)||0;
+  const date = prettyDate(String(t.activityDate||'').slice(0,10));
+  // Two different numbers can appear per row: award miles (redeemable, what
+  // this transaction added/removed from the balance) and, for flights only,
+  // qualifying miles (counts toward tier/Million Miler, never redeemable).
+  // Labeling both explicitly and giving qualifying its own pill/color keeps
+  // them from reading as "one bold number, one vague grey caption".
+  let title, sub, qualLine = '', hasQual = false;
+
+  if(kind==='flight'){
+    ensureTxnDetailLoaded(t.id);
+    const d = txnDetailCache[t.id];
+    const a = d && !d._error ? (d.airlineTransaction||{}) : null;
+    if(a && (a.flightNumber || a.itinerary)){
+      title = a.flightNumber ? `VN ${escapeHtml(String(a.flightNumber))}` : escapeHtml(t.type||'Flight');
+      sub = `${a.itinerary?escapeHtml(a.itinerary)+' · ':''}${date}`;
+      if(a.qualifyingMiles!=null){
+        hasQual = true;
+        qualLine = `<span class="txn-qual" title="Qualifying miles: count toward tier &amp; Million Miler status, not redeemable">${fmtNum(a.qualifyingMiles)} qualifying miles</span>`;
+      }
+    }else if(d && d._error){
+      // Detail fetch failed — fall back to the generic type-based line.
+      title = escapeHtml(t.type||'Flight');
+      sub = `${date} · ${escapeHtml(t.statusName||'')}`;
+    }else{
+      title = escapeHtml(t.type||'Flight');
+      sub = `Loading flight details… · ${date}`;
+    }
+  }else{
+    title = escapeHtml(t.type||t.transactionGroupName||'Transaction');
+    const comment = (t.comment && t.comment!=='VN') ? ` · ${escapeHtml(String(t.comment).slice(0,60))}` : '';
+    sub = `${date} · ${escapeHtml(t.statusName||'')}${comment}`;
+  }
+
+  // "Award" label only shows up when a qualifying-miles pill is also present
+  // — that's the only case where two numbers share the row and need telling
+  // apart; everywhere else the +/− color already says what the number means.
+  const awardLabel = hasQual ? '<span class="txn-award-label">Award</span>' : '';
+
+  return `
+    <div class="txn" data-id="${escapeHtml(String(t.id))}" data-kind="${kind}">
+      <div class="txn-head">
+        <span class="txn-ico">${TXN_ICONS[kind]}</span>
+        <div class="txn-main">
+          <div class="txn-type">${title}</div>
+          <div class="txn-sub">${sub}</div>
+        </div>
+        <div class="txn-amounts">
+          ${awardLabel}
+          <span class="txn-miles ${miles<0?'neg':'pos'}" title="Award miles: redeemable balance">${miles<0?'−':'+'}${fmtNum(Math.abs(miles))}</span>
+          ${qualLine}
+        </div>
+        <span class="caret">▾</span>
+      </div>
+      <div class="txn-detail" style="display:none;"></div>
+    </div>`;
+}
+
+function renderTransactions(){
+  const box = $('memberActivity');
+  const list = txnFiltered();
+  const visible = list.slice(0, txnState.shown);
+
+  const chips = `<div class="txn-filters" id="txnFilters">${TXN_FILTERS.map(f=>
+    `<button type="button" data-filter="${f.id}" class="${txnState.filter===f.id?'active':''}">${f.label}</button>`
+  ).join('')}</div>`;
+
+  const rows = visible.length ? visible.map(txnRowHtml).join('') : '<div class="empty-row">No transactions in this category yet.</div>';
+
+  const more = list.length > txnState.shown
+    ? `<button class="txn-more" id="txnMoreBtn" type="button">Show ${Math.min(TXN_PAGE_SIZE, list.length-txnState.shown)} more (${list.length-txnState.shown} remaining)</button>`
+    : '';
+
+  box.innerHTML = chips + rows + more +
+    '<div class="txn-note">Tap a transaction to see more details. Showing the latest 50 earn + 50 burn transactions.</div>';
+
+  $('txnFilters').querySelectorAll('button').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      txnState.filter = b.dataset.filter;
+      txnState.shown = TXN_PAGE_SIZE;
+      renderTransactions();
+    });
+  });
+  const moreBtn = $('txnMoreBtn');
+  if(moreBtn) moreBtn.addEventListener('click', ()=>{
+    txnState.shown += TXN_PAGE_SIZE;
+    renderTransactions();
+  });
+  box.querySelectorAll('.txn').forEach(row=>{
+    row.querySelector('.txn-head').addEventListener('click', ()=>toggleTxnDetail(row));
+  });
+}
+
+async function toggleTxnDetail(row){
+  const detail = row.querySelector('.txn-detail');
+  const isOpen = detail.style.display !== 'none';
+  if(isOpen){ detail.style.display='none'; row.classList.remove('open'); return; }
+  detail.style.display='';
+  row.classList.add('open');
+  if(detail.dataset.loaded) return;
+
+  const id = row.dataset.id;
+  // Flight rows already triggered this same fetch to build their route /
+  // qualifying-miles line above — reuse that result instead of re-fetching.
+  const cached = txnDetailCache[id];
+  if(cached && !cached._error){
+    detail.innerHTML = renderTxnDetail(cached);
+    detail.dataset.loaded = '1';
+    return;
+  }
+  detail.innerHTML = '<div class="loading">Loading transaction details…</div>';
+  try{
+    const j = await fetchMemberJson(`/api/member/transactions/${encodeURIComponent(id)}`);
+    txnDetailCache[id] = j.data||{};
+    detail.innerHTML = renderTxnDetail(j.data||{});
+    detail.dataset.loaded = '1';
+  }catch(e){
+    if(e instanceof AuthExpiredError){ setConn(false); showMemberSignin(); return; }
+    detail.innerHTML = `<div class="loading">Could not load details: ${escapeHtml(e.message||'unknown error')}</div>`;
+  }
+}
+
+function renderTxnDetail(d){
+  const a = d.airlineTransaction || {};
+  let html = '';
+  if(a.itinerary || a.flightNumber || a.qualifyingMiles!=null){
+    if(a.itinerary)  html += drow('Itinerary', escapeHtml(a.itinerary));
+    if(a.flightNumber) html += drow('Flight', `VN ${escapeHtml(String(a.flightNumber))}`);
+    if(a.cabinClass || a.bookingClass)
+      html += drow('Cabin / class', `${escapeHtml(a.cabinClass||'')}${a.bookingClass?` (${escapeHtml(a.bookingClass)})`:''}`);
+    if(a.qualifyingMiles!=null) html += drow('Qualifying miles', `<b>${fmtNum(a.qualifyingMiles)}</b>`);
+    if(a.qualifyingSegments!=null) html += drow('Qualifying segments', fmtNum(a.qualifyingSegments));
+  }
+  html += drow('Award miles', fmtNum(d.bonusMiles));
+  html += drow('Date', prettyDate(String(d.activityDate||'').slice(0,10)));
+  if(d.statusName) html += drow('Status', escapeHtml(d.statusName));
+  if(d.comment) html += drow('Note', escapeHtml(d.comment));
+  if(d.reference) html += drow('Reference', escapeHtml(String(d.reference)));
+  return html || '<div class="loading">No extra details for this transaction.</div>';
+}
+
 /* ---- wiring ---- */
 $('memberSigninBtn').addEventListener('click', ()=>openAuthModal('member'));
-$('memberRefreshBtn').addEventListener('click', ()=>initMemberTab(true));
+$('memberRefreshBtn').addEventListener('click', ()=>{
+  initMemberTab(true);
+  if(txnState.loaded) initTransactionsTab(true);
+});
 
 document.querySelectorAll('#memberTabs button').forEach(b=>{
   b.addEventListener('click', ()=>{
     document.querySelectorAll('#memberTabs button').forEach(x=>x.classList.toggle('active',x===b));
     const t=b.dataset.mtab;
     $('memberOverview').style.display = t==='overview' ? '' : 'none';
+    $('memberActivity').style.display = t==='activity' ? '' : 'none';
     $('memberProfile').style.display  = t==='profile'  ? '' : 'none';
+    // Lazy: the two list calls only happen the first time the tab is opened.
+    if(t==='activity' && token()) initTransactionsTab();
   });
 });
 
@@ -588,5 +834,13 @@ document.querySelectorAll('#memberTabs button').forEach(b=>{
 // the page is ready the next time it's shown — and immediately if visible.
 onAuthChanged(()=>{
   memberLoaded = false;
-  if($('tabMember').style.display !== 'none') initMemberTab();
+  txnState = { loaded:false, loading:false, items:[], shown:TXN_PAGE_SIZE, filter:'all' };
+  Object.keys(txnDetailCache).forEach(k=>delete txnDetailCache[k]);
+  txnDetailFetching.clear();
+  $('memberActivity').innerHTML='';
+  if($('tabMember').style.display !== 'none'){
+    initMemberTab();
+    const activeTab = document.querySelector('#memberTabs button.active');
+    if(token() && activeTab && activeTab.dataset.mtab==='activity') initTransactionsTab();
+  }
 });

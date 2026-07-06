@@ -110,7 +110,7 @@ function enhanceSelect(sel, opts={}){
     <div class="dd-head"><div class="dd-title">${escapeHtml(title)}</div>
       <button type="button" class="dd-close" aria-label="Close">×</button></div>
     <div class="ss-search">
-      <span class="ss-search-icon">🔍</span>
+      
       <input type="text" placeholder="${escapeHtml(opts.searchPlaceholder || 'Search…')}" autocomplete="off">
     </div>
     <div class="ss-list" role="listbox"></div>`;

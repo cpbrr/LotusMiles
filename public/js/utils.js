@@ -14,14 +14,31 @@ function fmtNum(n){
   return Number(n).toLocaleString('en-US');
 }
 
+/* ---- preferred-first dropdown ordering ----
+   Nothing is auto-selected anywhere; instead the most likely picks are
+   pinned to the top of every list: Vietnam Airlines for carriers, Hanoi
+   then Ho Chi Minh City for airports. Relies on Array.sort stability, so
+   all other entries keep their existing (alphabetical/API) order. */
+const PREFERRED_AIRPORT_CODES = ['HAN', 'SGN'];
+function pinPreferredCodes(list, preferred){
+  const rank = new Map(preferred.map((c,i)=>[c,i]));
+  return list.slice().sort((a,b)=>
+    (rank.has(a.code)?rank.get(a.code):Infinity) - (rank.has(b.code)?rank.get(b.code):Infinity));
+}
+
 /* ---- theme ---- */
 // Light is the default (VNA-style navy + gold); dark is opt-in and persisted.
 const THEME_STORAGE_KEY = 'lmh-theme';
+// Must match --bg-2 in app.css exactly (light / dark), since this is what
+// paints the top pull-down overscroll strip on mobile browsers.
+const THEME_COLOR = { light: '#e9edf4', dark: '#0f141d' };
 function applyTheme(theme){
   if(theme === 'dark') document.documentElement.dataset.theme = 'dark';
   else delete document.documentElement.dataset.theme;
   const btn = $('themeBtn');
-  if(btn) btn.textContent = theme === 'dark' ? '☀' : '☾';
+  if(btn) btn.textContent = theme === 'dark' ? '☼' : '☾';
+  const meta = $('themeColorMeta');
+  if(meta) meta.content = theme === 'dark' ? THEME_COLOR.dark : THEME_COLOR.light;
 }
 function initTheme(){
   let saved = null;
@@ -59,36 +76,8 @@ function renderDebugJson(el, text){
   el.innerHTML = syntaxHighlightJson(text);
 }
 
-/* ---- sync progress bars ---- */
-// The actual sync (POST /api/sync-routes or /api/mileage/sync) is one long
-// blocking request, so this polls a small in-memory progress endpoint on the
-// server (updated as the sync loop runs, one airline/carrier at a time) to
-// drive a real progress bar rather than a fake animated one.
-function startProgressPoll(progressUrl, ids){
-  const wrap=$(ids.wrap), fill=$(ids.fill), label=$(ids.label), pct=$(ids.pct);
-  wrap.style.display=''; fill.style.width='0%'; fill.classList.remove('done');
-  label.textContent='Starting…'; pct.textContent='0%';
-  async function poll(){
-    try{
-      const r=await fetch(progressUrl);
-      const p=await r.json();
-      const total=p.total||0, current=Math.min(p.current||0,total);
-      const pctVal=total?Math.round((current/total)*100):0;
-      fill.style.width=pctVal+'%';
-      pct.textContent=pctVal+'%';
-      label.textContent=p.currentLabel?`${p.currentLabel} (${current}/${total})`:`${current}/${total}`;
-    }catch(e){ /* transient poll error -- ignore, next tick retries */ }
-  }
-  poll();
-  const timer=setInterval(poll,400);
-  return {
-    stop(){ clearInterval(timer); },
-    finish(){ fill.style.width='100%'; fill.classList.add('done'); pct.textContent='100%'; },
-    hide(){ setTimeout(()=>{ wrap.style.display='none'; }, 700); },
-  };
-}
-
-// Client-driven variant: the by-airport search has no server-side job to
+/* ---- search progress bar ---- */
+// Client-driven: the by-airport search has no server-side job to
 // poll -- it's a sequence of fetches driven entirely from the browser -- so
 // progress here is just "how many of the N candidate paths have finished",
 // updated directly by the caller after each one instead of polled from a URL.
@@ -138,6 +127,13 @@ function addDaysToDateStr(dateStr, days){
   return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
 }
 function dateKeyFromDate(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+// "2026-07-18" -> local Date (midnight local time, not UTC — avoids the
+// day-before shift new Date("2026-07-18") can produce in some timezones).
+function dateFromYMD(s){
+  if(!s) return null;
+  const [y,m,d]=s.split('-').map(Number);
+  return (y&&m&&d) ? new Date(y,m-1,d) : null;
+}
 
 // "2026-07-31" or "31/07/2026" → "31 Jul 2026" (member/booking data mixes
 // both formats depending on the endpoint).
@@ -147,7 +143,9 @@ function prettyDate(s){
   let y,m,d;
   if(/^\d{4}-\d{2}-\d{2}/.test(s)){ [y,m,d]=s.slice(0,10).split('-').map(Number); }
   else if(/^\d{2}\/\d{2}\/\d{4}$/.test(s)){ [d,m,y]=s.split('/').map(Number); }
-  else return s;
+  // Unrecognized shape: many callers dump this straight into innerHTML, so
+  // an upstream field that isn't actually a date must never carry HTML through.
+  else return escapeHtml(s);
   return `${d} ${months[m-1]} ${y}`;
 }
 // "2026-07-27T00:25" → {date:"27 Jul", time:"00:25"}

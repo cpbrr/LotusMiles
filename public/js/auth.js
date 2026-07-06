@@ -9,6 +9,22 @@ let authMethod = 'email'; // email | phone | bsv | token
 let connectedMemberNumber = '';
 function token(){ return sessionToken; }
 
+/* ---- admin (developer tools) visibility ----
+   The server decides who is admin (GET /api/admin/check compares the
+   signed-in account's membership number against the ADMIN_MEMBER_ID env
+   var, server-side). The body class only shows/hides the dev-tools UI —
+   the dev endpoints themselves are gated on the server, so hiding here is
+   purely cosmetic. */
+async function refreshAdminStatus(){
+  document.body.classList.remove('is-admin');
+  if(!token()) return;
+  try{
+    const r = await fetch('/api/admin/check', { headers: {'X-Auth-Token': token()} });
+    const j = await r.json();
+    if(j && j.admin) document.body.classList.add('is-admin');
+  }catch(e){ /* stay hidden */ }
+}
+
 // Thrown by callSearch() whenever the API responds 401, so an expired token
 // can be handled identically (bubble up, stop the in-flight work, prompt
 // re-login) wherever it happens.
@@ -46,7 +62,7 @@ function setConn(ok){
    blocked sync, or the member page needing data) so authSuccess() can
    automatically resume that action once sign-in succeeds, instead of
    leaving the user to notice and re-click it. */
-let pendingAction = null; // null | 'search' | 'sync' | 'member'
+let pendingAction = null; // null | 'search' | 'member'
 let authCloseTimer = null;
 
 // Modules register interest in auth changes (e.g. member page reloads its
@@ -67,6 +83,7 @@ function openAuthModal(pending){
 // member page falls back to its sign-in prompt, search prompts on next use).
 function logout(){
   sessionToken = '';
+  document.body.classList.remove('is-admin');
   setConn(false);
   closeAuthModal();
   setAuthStatus('');
@@ -86,14 +103,36 @@ function closeAuthModal(){
 }
 function authSuccess(){
   setConn(true);
+  refreshAdminStatus();
   const resume = pendingAction;
   closeAuthModal();
   authListeners.forEach(cb=>{ try{ cb(); }catch(e){} });
-  if(resume==='search') $('searchBtn').click();
-  else if(resume==='sync') $('syncRoutesBtn').click();
+  if(resume==='search' && typeof resumePendingSearch==='function'){
+    // rewards.js decides how to resume: by-airline goes straight to the
+    // live availability search (the Search button only estimates now),
+    // by-airport re-fires the Search button after re-arming it.
+    resumePendingSearch();
+  }
   // 'member' needs no explicit resume: the member module's onAuthChanged
   // listener reloads its data whenever a sign-in succeeds.
 }
+
+/* ---- sign-out confirmation ---- */
+function openConfirmLogout(){
+  $('confirmModal').classList.remove('closing');
+  $('confirmModal').classList.add('open');
+}
+function closeConfirmLogout(){
+  const modal = $('confirmModal');
+  if(!modal.classList.contains('open')) return;
+  modal.classList.remove('open');
+  modal.classList.add('closing');
+  setTimeout(()=>modal.classList.remove('closing'), 190);
+}
+$('confirmLogoutBtn').addEventListener('click', ()=>{ closeConfirmLogout(); logout(); });
+$('confirmCancelBtn').addEventListener('click', closeConfirmLogout);
+$('confirmModal').addEventListener('click', (e)=>{ if(e.target === $('confirmModal')) closeConfirmLogout(); });
+
 $('connPill').addEventListener('click', () => {
   if(token()){
     if(typeof showTab === 'function') showTab('member');
@@ -101,22 +140,40 @@ $('connPill').addEventListener('click', () => {
   }
   openAuthModal(null);
 });
-$('topLogoutBtn').addEventListener('click', logout);
-$('logoutBtn').addEventListener('click', logout);
+$('topLogoutBtn').addEventListener('click', openConfirmLogout);
+$('logoutBtn').addEventListener('click', openConfirmLogout);
 $('modalClose').addEventListener('click', closeAuthModal);
 $('authModal').addEventListener('click', (e)=>{ if(e.target === $('authModal')) closeAuthModal(); });
-document.addEventListener('keydown', (e)=>{ if(e.key==='Escape' && $('authModal').classList.contains('open')) closeAuthModal(); });
+document.addEventListener('keydown', (e)=>{
+  if(e.key!=='Escape') return;
+  if($('confirmModal').classList.contains('open')) closeConfirmLogout();
+  else if($('authModal').classList.contains('open')) closeAuthModal();
+});
 
 /* ---- auth method tabs (email / phone / bsv / token) ---- */
 function setAuthMethod(m){
   authMethod = m;
   document.querySelectorAll('#authTabs .chip').forEach(c=>c.classList.toggle('sel', c.dataset.method===m));
-  const isToken = m==='token';
-  $('loginForms').style.display = isToken ? 'none' : '';
-  $('tokenForm').style.display  = isToken ? '' : 'none';
-  $('emailField').style.display = m==='email' ? '' : 'none';
-  $('phoneField').style.display = m==='phone' ? '' : 'none';
-  $('bsvField').style.display   = m==='bsv'   ? '' : 'none';
+  $('emailField').style.display    = m==='email' ? '' : 'none';
+  $('phoneField').style.display    = m==='phone' ? '' : 'none';
+  $('bsvField').style.display      = m==='bsv'   ? '' : 'none';
+  $('tokenField').style.display    = m==='token' ? '' : 'none';
+  // Bearer-token sign-in skips /api/login entirely, so there's no password
+  // to collect for it.
+  $('passwordField').style.display = m==='token' ? 'none' : '';
+  // Disable (not just hide) the inactive inputs: browsers skip disabled
+  // fields when autofilling, so the saved email can no longer end up inside
+  // the frequent-flyer membership-number box.
+  $('loginEmail').disabled = m!=='email';
+  $('loginPhone').disabled = m!=='phone';
+  $('phoneCode').disabled  = m!=='phone';
+  $('loginCard').disabled  = m!=='bsv';
+  $('loginPass').disabled  = m==='token';
+  $('loginToken').disabled = m!=='token';
+  $('loginBtn').textContent = m==='token' ? 'Sign in with token' : 'Sign in';
+  $('loginNote').textContent = m==='token'
+    ? "Used only in this tab's memory, exactly like a password sign-in — never sent anywhere but Vietnam Airlines' API, never stored."
+    : 'Forwarded to Vietnam Airlines for this one request — never saved to disk.';
   setAuthStatus('');
 }
 document.querySelectorAll('#authTabs .chip').forEach(b=>{
@@ -142,12 +199,28 @@ const COUNTRY_CODES = [
   });
 })();
 
-$('toggleToken').addEventListener('click', ()=>{
-  const t=$('token'); t.type = t.type==='password'?'text':'password';
-  $('toggleToken').textContent = t.type==='password'?'Show':'Hide';
-});
+// Bearer-token sign-in: no /api/login round trip — the pasted token is used
+// directly, exactly like the one email/phone/bsv sign-in produces. A quick
+// probe call confirms it's actually accepted before closing the modal, so a
+// stale/garbage token gets a clear error instead of a silent later failure.
+async function signInWithToken(){
+  const tok = $('loginToken').value.trim();
+  if(!tok){ setAuthStatus('Paste a bearer token first.','error'); return; }
+  setAuthStatus(''); $('loginBtn').disabled=true;
+  try{
+    const r = await fetch('/api/member/summary?refresh=1', { headers: {'X-Auth-Token': tok} });
+    const text = await r.text(); renderDebugJson($('debugRes'), text);
+    if(r.status===401){ setAuthStatus('That token was rejected (missing, malformed, or expired).','error'); return; }
+    if(!r.ok){ setAuthStatus(`Token check failed (HTTP ${r.status}). See developer tools.`,'error'); return; }
+    sessionToken = tok;
+    authSuccess();
+  }catch(e){ setAuthStatus('Network error: '+e.message,'error'); }
+  finally{ $('loginBtn').disabled=false; }
+}
 
 $('loginBtn').addEventListener('click', async ()=>{
+  if(authMethod==='token'){ signInWithToken(); return; }
+
   const password=$('loginPass').value;
   let username='', phoneCode='';
   if(authMethod==='email')      username=$('loginEmail').value.trim();
@@ -172,12 +245,4 @@ $('loginBtn').addEventListener('click', async ()=>{
     authSuccess();
   }catch(e){ setAuthStatus('Network error: '+e.message,'error'); }
   finally{ $('loginBtn').disabled=false; }
-});
-
-// "Use token" confirms the pasted token and closes the modal
-$('useTokenBtn').addEventListener('click', ()=>{
-  const t=$('token').value.trim();
-  if(!t){ setAuthStatus('Paste a token first.','error'); return; }
-  sessionToken=t;
-  authSuccess();
 });

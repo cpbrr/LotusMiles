@@ -21,7 +21,9 @@ function populateAirlineSelectMaster(){
   const sel=$('airline');
   if(!allAirlinesList.length){ sel.innerHTML='<option value="">Failed to load airlines</option>'; sel.disabled=true; refreshSearchSelect(sel); return; }
   sel.innerHTML='<option value="">Select airline…</option>';
-  allAirlinesList.forEach(a=>{
+  // Vietnam Airlines pinned to the top; the rest keep alphabetical order.
+  const ordered = allAirlinesList.slice().sort((x,y)=>(x.iataCode==='VN'?0:1)-(y.iataCode==='VN'?0:1));
+  ordered.forEach(a=>{
     const opt=document.createElement('option');
     opt.value=a.iataCode; opt.textContent=`${a.airlineName.trim()} (${a.iataCode})`;
     sel.appendChild(opt);
@@ -66,19 +68,19 @@ function refreshCacheStatusUI(){
   refreshAirlineFilter();
   refreshPriorityCodes();
   if(!routesCache||!routesCache.syncedAt){
-    $('cacheStatus').textContent='No route cache yet. Click "Sync route data" (requires a token) to fetch routes for all SkyTeam airlines once.';
+    $('cacheStatus').textContent='No route data bundled with this deployment yet.';
   }else{
     const n=Object.keys(routesCache.airlines||{}).length;
-    $('cacheStatus').textContent=`Cache last synced ${routesCache.syncedAt} · ${n} airline(s) cached.`;
+    $('cacheStatus').textContent=`Route data last synced ${routesCache.syncedAt} · ${n} airline(s) · refreshed every other week.`;
   }
   const mode=searchMode();
   if(mode==='airline'){
     const iata=$('airline').value;
     if(iata&&(!routesCache||!routesCache.airlines||!routesCache.airlines[iata])){
-      setCacheWarning(`No cached routes for ${airlineLabel(iata)}. Sync route data, then re-select this airline.`); return;
+      setCacheWarning(`No route data for ${airlineLabel(iata)} yet — it will appear after the next scheduled data sync.`); return;
     }
   }else if(!routesCache||!routesCache.airlines||!Object.keys(routesCache.airlines).length){
-    setCacheWarning('Cache is empty — sync route data before using By airport mode.'); return;
+    setCacheWarning('Route data is empty — By airport mode will work again after the next scheduled data sync.'); return;
   }
   if(routesCache&&routesCache.lastFailures&&routesCache.lastFailures.length){
     setCacheWarning(`Last sync had failures: ${routesCache.lastFailures.map(f=>`${f.airlineName} (${f.iataCode}): ${f.error}`).join(' · ')}`);
@@ -88,7 +90,12 @@ function airlineOriginsMap(iata){ return (routesCache&&routesCache.airlines&&rou
 function allCachedAirlineCodes(){ return Object.keys((routesCache&&routesCache.airlines)||{}); }
 function unionOrigins(){ const map={}; allCachedAirlineCodes().forEach(iata=>{ Object.values(airlineOriginsMap(iata)).forEach(a=>{if(!map[a.code])map[a.code]=a;}); }); return map; }
 function unionDestinationsFromOrigin(originCode){ const map={}; allCachedAirlineCodes().forEach(iata=>{ const o=airlineOriginsMap(iata)[originCode]; if(!o)return; (o.destinations||[]).forEach(d=>{if(!map[d.code])map[d.code]=d;}); }); return map; }
-function toOptionList(map){ return Object.values(map).map(a=>({code:a.code,label:airportLabel(a)})).sort((x,y)=>x.label.localeCompare(y.label)); }
+// Alphabetical, with Hanoi / Ho Chi Minh City pinned to the top (never
+// auto-selected — just first in the list).
+function toOptionList(map){
+  const list = Object.values(map).map(a=>({code:a.code,label:airportLabel(a)})).sort((x,y)=>x.label.localeCompare(y.label));
+  return pinPreferredCodes(list, PREFERRED_AIRPORT_CODES);
+}
 
 /* ==========================================================================
    Carrier priority
@@ -101,15 +108,31 @@ function toOptionList(map){ return Object.values(map).map(a=>({code:a.code,label
 const PRIORITY_STORAGE_KEY = 'lmh-carrier-priority';
 const PRIORITY_ENABLED_KEY = 'lmh-carrier-priority-enabled';
 let carrierPriority = [];
-let priorityEnabled = true;
+let priorityEnabled = false;
+
+// Default ranking: Vietnam Airlines first, then carriers by how close their
+// home base is to Vietnam (XiamenAir/China Airlines/Garuda before the Middle
+// East, then Europe, with the Americas last). Codes not listed here (new
+// cache entries) append after, alphabetically.
+const DEFAULT_CARRIER_ORDER = ['VN','MF','CI','GA','ME','RO','SK','AF','KL','VS','UX','AR'];
+function defaultCarrierRank(code){
+  const i = DEFAULT_CARRIER_ORDER.indexOf(code);
+  return i===-1 ? DEFAULT_CARRIER_ORDER.length : i;
+}
+function sortByDefaultOrder(codes){
+  return codes.slice().sort((a,b)=>
+    (defaultCarrierRank(a)-defaultCarrierRank(b)) || airlineName(a).localeCompare(airlineName(b)));
+}
 
 function loadCarrierPriority(){
   try{
     const raw = localStorage.getItem(PRIORITY_STORAGE_KEY);
     const arr = raw ? JSON.parse(raw) : null;
     carrierPriority = Array.isArray(arr) ? arr.filter(c=>typeof c==='string') : [];
-    priorityEnabled = localStorage.getItem(PRIORITY_ENABLED_KEY) !== '0';
-  }catch(e){ carrierPriority = []; priorityEnabled = true; }
+    // Ordering is opt-in: only enabled when the user explicitly switched it
+    // on before (the default order still decides fetch order when off).
+    priorityEnabled = localStorage.getItem(PRIORITY_ENABLED_KEY) === '1';
+  }catch(e){ carrierPriority = []; priorityEnabled = false; }
   updatePriorityBtnState();
 }
 function saveCarrierPriority(){
@@ -123,12 +146,13 @@ function updatePriorityBtnState(){
   if(btn) btn.classList.toggle('active', priorityEnabled);
 }
 // Keep the priority list in sync with whatever airlines are actually cached:
-// new codes are appended (alphabetically) at the bottom, stale codes drop out.
+// new codes slot in per the default distance-to-Vietnam ranking, stale codes
+// drop out. A user with no saved custom order gets the full default ranking.
 function refreshPriorityCodes(){
   const cached = allCachedAirlineCodes();
   const cachedSet = new Set(cached);
   const kept = carrierPriority.filter(c=>cachedSet.has(c));
-  const missing = cached.filter(c=>!kept.includes(c)).sort((a,b)=>airlineName(a).localeCompare(airlineName(b)));
+  const missing = sortByDefaultOrder(cached.filter(c=>!kept.includes(c)));
   const next = kept.concat(missing);
   if(JSON.stringify(next)!==JSON.stringify(carrierPriority)){
     carrierPriority = next;
@@ -142,10 +166,12 @@ function priorityRank(iata){
 }
 // A path's priority = the priority of its *worst* airline: an itinerary is
 // only as attractive as the least-preferred carrier you'd have to fly on it.
-// When priority ordering is toggled off this returns 0 for everything, so
-// sorts fall back to their secondary keys (fewest legs).
+// With the toggle off (the default), the built-in distance-to-Vietnam order
+// still applies — Vietnam Airlines itineraries first, Americas-based
+// carriers last; the toggle only switches to the user's custom ranking
+// (and shows the "Priority #n" chips).
 function pathPriorityRank(path){
-  if(!priorityEnabled) return 0;
+  if(!priorityEnabled) return Math.max(...path.map(e=>defaultCarrierRank(e.iata)));
   return Math.max(...path.map(e=>priorityRank(e.iata)));
 }
 
@@ -186,7 +212,7 @@ function initPriorityPanel(){
     </div>
     <p class="pri-desc" style="padding-top:8px;">Drag rows (or use the arrows) to rank carriers from most to least preferred. Itineraries using your top carriers appear first — nothing is hidden.</p>
     <div class="pri-list"></div>
-    <button type="button" class="btn pri-reset">Reset to alphabetical</button>`;
+    <button type="button" class="btn pri-reset">Reset to default order</button>`;
   priorityPanelApi = createFloatingPanel($('priorityBtn'), panel, {
     width: 340,
     onOpen(){ renderPriorityList(); },
@@ -242,7 +268,7 @@ function initPriorityPanel(){
   });
 
   panel.querySelector('.pri-reset').addEventListener('click', ()=>{
-    carrierPriority = allCachedAirlineCodes().sort((a,b)=>airlineName(a).localeCompare(airlineName(b)));
+    carrierPriority = sortByDefaultOrder(allCachedAirlineCodes());
     priorityChanged();
   });
 }
@@ -563,7 +589,7 @@ function renderFlightOptionsHtml(opts, iata, emptyMessage, connectInfo){
       if(best){
         const overnight=isOvernightLayover(optionArrivalTime(o), best.dep);
         footer = `<div class="connect-layover${overnight?' overnight':''}">`
-          + `${overnight?'⚠️ Overnight — ':''}${durationStr(best.mins)} layover before next flight${connectInfo.airportLabel?` · ${connectInfo.airportLabel}`:''}`
+          + `${overnight?'Overnight — ':''}${durationStr(best.mins)} layover before next flight${connectInfo.airportLabel?` · ${connectInfo.airportLabel}`:''}`
           + `</div>`;
       }
     }
@@ -658,18 +684,37 @@ function resetSearchButtonState(){
   btn.classList.remove('search-stale');
 }
 
-/* ---- mode toggle ---- */
+/* ---- mode toggle ----
+   Four sub-sections share the Redeem Miles page: the upgrade and baggage
+   calculators (implemented in extras.js), and the two reward-flight search
+   modes. 'airport' is currently hidden in the markup pending more polish —
+   all its code stays live behind the hidden button. */
 let _mode='airline';
 function searchMode(){ return _mode; }
+
 function applyMode(){
-  resetSearchButtonState();
   const mode=searchMode();
+  const isFlights = mode==='airline' || mode==='airport';
+  $('areaFlights').style.display = isFlights ? '' : 'none';
+  $('areaUpgrade').style.display = mode==='upgrade' ? '' : 'none';
+  $('areaBaggage').style.display = mode==='baggage' ? '' : 'none';
+  if(mode==='upgrade'){
+    if(!upgradeInitDone) initUpgradeTab();
+    applyRouteContextToUpgrade();
+    return;
+  }
+  if(mode==='baggage'){
+    if(!baggageInitDone) initBaggageTab();
+    applyRouteContextToBaggage();
+    return;
+  }
+  resetSearchButtonState();
   $('routeAirlinesInfo').textContent='';
   $('airportOptions').style.display = mode==='airport' ? '' : 'none';
   if(mode==='airline'){
     $('airlineField').style.display='';
     populateAirlineSelectMaster();
-    $('modeHint').textContent='Pick the airline first, then its origin and destination airports.';
+    $('modeHint').textContent='Pick the airline first, then its origin and destination airports. Search shows the estimated cost first — finding live reward seats requires signing in.';
     $('origin').innerHTML='<option value="">Select airline first</option>'; $('origin').disabled=true;
     $('destination').innerHTML='<option value="">Select airline first</option>'; $('destination').disabled=true;
   }else{
@@ -679,6 +724,7 @@ function applyMode(){
     refreshMaxStopsOptions(null,null);
   }
   refreshCacheStatusUI();
+  refreshEstimateOffer();
 }
 document.querySelectorAll('#modeSeg button').forEach(b=>{
   b.addEventListener('click', ()=>{
@@ -688,32 +734,43 @@ document.querySelectorAll('#modeSeg button').forEach(b=>{
   });
 });
 
+// Called by showTab('rewards') so a route searched before leaving the page
+// still carries into whichever calculator sub-section is active on return.
+function onRewardsTabShown(){
+  if(searchMode()==='upgrade' && upgradeInitDone) applyRouteContextToUpgrade();
+  if(searchMode()==='baggage' && baggageInitDone) applyRouteContextToBaggage();
+}
+
 $('airline').addEventListener('change', e=>{
   if(searchMode()!=='airline')return;
   markResultsStale();
   const iata=e.target.value;
-  if(!iata){ $('origin').innerHTML='<option value="">Select airline first</option>'; $('origin').disabled=true; $('destination').innerHTML='<option value="">Select airline first</option>'; $('destination').disabled=true; refreshCacheStatusUI(); return; }
+  if(!iata){ $('origin').innerHTML='<option value="">Select airline first</option>'; $('origin').disabled=true; $('destination').innerHTML='<option value="">Select airline first</option>'; $('destination').disabled=true; refreshCacheStatusUI(); refreshEstimateOffer(); return; }
   populateAirlineFirstOrigin(iata);
+  refreshEstimateOffer();
 });
 $('origin').addEventListener('change', e=>{
   markResultsStale();
   const origin=e.target.value;
   if(searchMode()==='airline'){
     const iata=$('airline').value;
-    if(!origin){ $('destination').innerHTML='<option value="">Select origin first</option>'; $('destination').disabled=true; return; }
+    if(!origin){ $('destination').innerHTML='<option value="">Select origin first</option>'; $('destination').disabled=true; refreshEstimateOffer(); return; }
     populateAirlineFirstDestination(iata,origin);
   }else{
     if(!origin){ $('destination').innerHTML='<option value="">Select origin first</option>'; $('destination').disabled=true; return; }
     populateAirportFirstDestination(origin);
   }
+  refreshEstimateOffer();
 });
 $('destination').addEventListener('change', e=>{
   markResultsStale();
-  if(searchMode()!=='airport')return;
-  const origin=$('origin').value, dest=e.target.value;
-  if(!origin||!dest){ $('routeAirlinesInfo').textContent=''; return; }
-  refreshMaxStopsOptions(origin,dest);
-  updateRouteAirlinesPreview(origin,dest);
+  if(searchMode()==='airport'){
+    const origin=$('origin').value, dest=e.target.value;
+    if(!origin||!dest){ $('routeAirlinesInfo').textContent=''; return; }
+    refreshMaxStopsOptions(origin,dest);
+    updateRouteAirlinesPreview(origin,dest);
+  }
+  refreshEstimateOffer();
 });
 $('maxStops').addEventListener('change', ()=>{
   markResultsStale();
@@ -722,6 +779,7 @@ $('maxStops').addEventListener('change', ()=>{
   const origin=$('origin').value, dest=$('destination').value;
   if(origin&&dest) updateRouteAirlinesPreview(origin,dest);
 });
+$('departureDate').addEventListener('change', refreshEstimateOffer);
 
 $('swapBtn').addEventListener('click', ()=>{
   const a=$('origin').value, b=$('destination').value;
@@ -734,35 +792,10 @@ $('swapBtn').addEventListener('click', ()=>{
     if(setSelectValue('origin',b)&&b) populateAirportFirstDestination(b);
     if(setSelectValue('destination',a)&&a&&b) updateRouteAirlinesPreview(b,a);
   }
-});
-
-/* ---- sync / reset ---- */
-$('syncRoutesBtn').addEventListener('click', async ()=>{
-  if(!token()){ openAuthModal('sync'); return; }
-  $('syncRoutesBtn').disabled=true; $('resetCacheBtn').disabled=true;
-  $('cacheStatus').textContent='Syncing… one call per SkyTeam airline with a short delay, ~20–30s.';
-  setCacheWarning('');
-  const progress=startProgressPoll('/api/sync-progress',{wrap:'syncProgress',fill:'syncProgressFill',label:'syncProgressLabel',pct:'syncProgressPct'});
-  try{
-    const r=await fetch('/api/sync-routes',{method:'POST',headers:{'X-Auth-Token':token()}});
-    const text=await r.text(); renderDebugJson($('debugRes'), text);
-    let s; try{s=JSON.parse(text);}catch{s={};}
-    if(!r.ok||s.success===false){ $('cacheStatus').textContent='Sync failed.'; setCacheWarning(s.message||`Sync failed (HTTP ${r.status}).`); }
-    else{
-      await loadRoutesCache();
-      const fn=s.failureCount?` · ${s.failureCount} airline(s) failed (kept previous data)`:'';
-      $('cacheStatus').textContent=`Synced ${s.successCount}/${s.totalAirlines} airlines at ${s.syncedAt}${fn}.`;
-      if(s.failures&&s.failures.length) setCacheWarning(s.failures.map(f=>`${f.airlineName} (${f.iataCode}): ${f.error}`).join(' · '));
-      applyMode();
-    }
-  }catch(e){ $('cacheStatus').textContent='Sync failed.'; setCacheWarning('Network error during sync: '+e.message); }
-  finally{ progress.stop(); progress.finish(); progress.hide(); $('syncRoutesBtn').disabled=false; $('resetCacheBtn').disabled=false; }
-});
-$('resetCacheBtn').addEventListener('click', async ()=>{
-  $('resetCacheBtn').disabled=true;
-  try{ const r=await fetch('/api/reset-cache',{method:'POST'}); renderDebugJson($('debugRes'), await r.text()); await loadRoutesCache(); applyMode(); }
-  catch(e){ setCacheWarning('Network error clearing cache: '+e.message); }
-  finally{ $('resetCacheBtn').disabled=false; }
+  // setSelectValue() assigns .value programmatically, which never fires a
+  // native 'change' event, so the field-change hooks above wouldn't otherwise
+  // notice the swap.
+  refreshEstimateOffer();
 });
 
 /* ---- payload ---- */
@@ -834,9 +867,24 @@ let currentSearchAbort=null;
 $('searchBtn').addEventListener('click', async ()=>{
   $('results').innerHTML='';
   setStatus('');
-  if(!token()){ openAuthModal('search'); return; }
   const departureDate=$('departureDate').value;
   if(!departureDate){ setStatus('Select a departure date','error'); return; }
+
+  if(searchMode()==='airline'){
+    // By-airline Search only shows the public redemption-cost estimate —
+    // signed in or not. The estimate's own "Find reward flights" button is
+    // what fires the live availability search (signing in first if needed),
+    // so a signed-in visitor who just wants pricing never burns a live
+    // search call. The button greys out until a field changes.
+    let payload; try{ payload=buildPayload(); }catch(e){ setStatus(e.message,'error'); return; }
+    runEstimate(payload.airlineCode, payload.segments[0].origin, payload.segments[0].destination, departureDate);
+    setRouteContext({ iata: payload.airlineCode, origin: payload.segments[0].origin,
+                      destination: payload.segments[0].destination, date: departureDate });
+    markResultsFresh();
+    return;
+  }
+
+  if(!token()){ openAuthModal('search'); return; }
   $('searchBtn').disabled=true;
   $('searchBtn').style.display='none';
   $('cancelSearchBtn').style.display='flex';
@@ -844,25 +892,12 @@ $('searchBtn').addEventListener('click', async ()=>{
   currentSearchAbort=abortController;
   let completedOk=false;
   try{
-    if(searchMode()==='airline'){
-      let payload; try{payload=buildPayload();}catch(e){ setStatus(e.message,'error'); return; }
-      setStatus('Searching…');
-      const res=await callSearch(payload.airlineCode,payload.segments[0].origin,payload.segments[0].destination,departureDate,abortController.signal);
-      if(!res.ok){ setStatus(`Search failed: ${res.error}`,'error'); return; }
-      const sec=document.createElement('details'); sec.className='result-section'; sec.open=true;
-      sec.innerHTML=`<summary class="section-title">${routeTitle(payload.segments[0].origin,payload.segments[0].destination)} <span class="muted">· ${airlineLabel(payload.airlineCode)}</span></summary>`+
-        `<div class="section-body">`+buildSegmentCardsHtml(res.json,payload.airlineCode)+`</div>`;
-      $('results').appendChild(sec);
-      setStatus('');
-      completedOk=true;
-    }else{
-      const origin=$('origin').value, destination=$('destination').value;
-      if(!origin||!destination){ setStatus('Select origin and destination','error'); return; }
-      setStatus('Searching…');
-      await runAirportFirstSearch(origin,destination,departureDate,abortController.signal);
-      setStatus('');
-      completedOk=true;
-    }
+    const origin=$('origin').value, destination=$('destination').value;
+    if(!origin||!destination){ setStatus('Select origin and destination','error'); return; }
+    setStatus('Searching…');
+    await runAirportFirstSearch(origin,destination,departureDate,abortController.signal);
+    setStatus('');
+    completedOk=true;
   }catch(e){
     if(e && e.name==='AbortError') setStatus('Search cancelled.');
     else if(e instanceof AuthExpiredError) setStatus401();
@@ -878,6 +913,44 @@ $('searchBtn').addEventListener('click', async ()=>{
 $('cancelSearchBtn').addEventListener('click', ()=>{
   if(currentSearchAbort) currentSearchAbort.abort();
 });
+
+// The live by-airline availability search — one call, one route, so the
+// result renders as a plain section (no collapsible wrapper) and skips the
+// most-efficient highlight, which only means something when several
+// candidate itineraries compete.
+async function runFlightSearch(){
+  let payload; try{ payload=buildPayload(); }catch(e){ setStatus(e.message,'error'); return; }
+  const departureDate=$('departureDate').value;
+  if(!departureDate){ setStatus('Select a departure date','error'); return; }
+  $('results').innerHTML='';
+  setStatus('Searching…');
+  $('estimateFindBtn').disabled=true;
+  const abortController=new AbortController();
+  currentSearchAbort=abortController;
+  try{
+    const res=await callSearch(payload.airlineCode,payload.segments[0].origin,payload.segments[0].destination,departureDate,abortController.signal);
+    if(!res.ok){ setStatus(`Search failed: ${res.error}`,'error'); return; }
+    const sec=document.createElement('div'); sec.className='result-section';
+    sec.innerHTML=`<div class="section-head"><span class="section-title">${routeTitle(payload.segments[0].origin,payload.segments[0].destination)} <span class="muted">· ${airlineLabel(payload.airlineCode)}</span></span></div>`+
+      `<div class="section-body">`+buildSegmentCardsHtml(res.json,payload.airlineCode)+`</div>`;
+    $('results').appendChild(sec);
+    setStatus('');
+  }catch(e){
+    if(e && e.name==='AbortError') setStatus('Search cancelled.');
+    else if(e instanceof AuthExpiredError) setStatus401();
+    else setStatus('Network error: '+e.message,'error');
+  }finally{
+    $('estimateFindBtn').disabled=false;
+    currentSearchAbort=null;
+  }
+}
+
+// Resumes the flow after a sign-in triggered by the 'search' pendingAction
+// (called from authSuccess in auth.js).
+function resumePendingSearch(){
+  if(searchMode()==='airline'){ runFlightSearch(); }
+  else { markResultsStale(); $('searchBtn').click(); }
+}
 
 function routeTitle(o,d){ return `${o} → ${d}`; }
 
@@ -1113,7 +1186,6 @@ function renderOptionCard(opt, iata, footerHtml, isMostEfficient){
           <div class="sub">${dayLabel(l.departureDate)}</div>
         </div>
         <div class="path">
-          <div class="plane">✈</div>
           <div class="line"></div>
           <div class="badge">${dur||'Direct'}</div>
         </div>
@@ -1158,20 +1230,153 @@ function renderOptionCard(opt, iata, footerHtml, isMostEfficient){
   const cabinLabels = {economy:'Economy', premium_economy:'Premium Economy', business:'Business'};
 
   return `<div class="flight${isMostEfficient?' efficient':''}">
-    <div class="flight-main">${isMostEfficient?'<div class="efficient-badge">⭐ Most efficient</div>':''}${legsHtml}${footerHtml||''}</div>
+    <div class="flight-main">${isMostEfficient?'<div class="efficient-badge">Most efficient</div>':''}${legsHtml}${footerHtml||''}</div>
     <div class="classes">
       ${cabinOrder.map(cab=>cell(byCabin[cab], cab, cabinLabels[cab])).join('')}
     </div>
   </div>`;
 }
 
+// By-airline results: no most-efficient highlight — that comparison only
+// means something in the by-airport search, where several candidate
+// itineraries compete.
 function buildSegmentCardsHtml(json, iata){
   const segments=(json.data&&json.data.itneary)||[];
   if(!segments.length) return '<div class="empty-row">No results returned.</div>';
   return segments.map(seg=>{
     const flights=seg.flightList||[];
     if(seg.isNoSeatAvailable||!flights.length) return '<div class="empty-row">No award seats found for this route / date.</div>';
-    const mostEfficient=findMostEfficientOption(flights);
-    return flights.map(f=>renderOptionCard(f, iata, null, f===mostEfficient)).join('');
+    return flights.map(f=>renderOptionCard(f, iata, null, false)).join('');
   }).join('');
 }
+
+/* ==========================================================================
+   Redemption-cost estimate (public API, no sign-in) — By airline mode only.
+   Runs as the first step of every by-airline Search press (one call per
+   route+date, cached for the tab's lifetime — never fired by mere field
+   changes). Signed-out visitors get the estimate alone, with a CTA that
+   routes them through the sign-in modal (the existing 'search'
+   pendingAction flow then auto-resumes the full search after login).
+   ========================================================================== */
+let estimateAbort = null;
+const estimateResultCache = new Map(); // "iata|origin|dest|date" -> parsed JSON
+function estimateCacheKey(iata,o,d,date){ return `${iata}|${o}|${d}|${date}`; }
+
+function hideEstimatePanel(){
+  $('estimatePanel').style.display='none';
+  $('estimateFindBtn').style.display='none';
+  $('estimateStatus').textContent='';
+  if(estimateAbort){ estimateAbort.abort(); estimateAbort=null; }
+}
+
+// Called after every field change that could invalidate the shown estimate:
+// it no longer matches the current fields, so it simply hides (the next
+// Search press re-runs it — cached routes cost nothing).
+function refreshEstimateOffer(){
+  hideEstimatePanel();
+}
+
+async function runEstimate(iata, origin, destination, date){
+  const key=estimateCacheKey(iata,origin,destination,date);
+  $('estimatePanel').style.display='';
+  $('estimateFindBtn').style.display='none';
+  $('estimateStatus').textContent='';
+
+  const cached=estimateResultCache.get(key);
+  if(cached){ renderEstimateResult(cached, iata); return; }
+
+  if(estimateAbort) estimateAbort.abort();
+  const ctrl=new AbortController(); estimateAbort=ctrl;
+  $('estimateCabins').innerHTML='<div class="estimate-skel"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>';
+  $('estimateSeason').textContent=''; $('estimateSeason').className='estimate-season';
+  try{
+    const r=await fetch('/api/rewards/estimate',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({origin,destination,operatingAirline:iata,departureDate:date}),
+      signal:ctrl.signal,
+    });
+    const text=await r.text();
+    let json; try{json=JSON.parse(text);}catch{json={};}
+    if(!r.ok||json.success===false){
+      $('estimateCabins').innerHTML='';
+      $('estimateStatus').innerHTML=`<span class="status error" style="padding:0;">Couldn't load an estimate for this route${json.message?': '+escapeHtml(json.message):''}.</span>`;
+      return;
+    }
+    estimateResultCache.set(key, json);
+    renderEstimateResult(json, iata);
+  }catch(e){
+    if(e && e.name==='AbortError') return; // superseded by a newer field change
+    $('estimateCabins').innerHTML='';
+    $('estimateStatus').innerHTML=`<span class="status error" style="padding:0;">Network error: ${escapeHtml(e.message)}</span>`;
+  }finally{
+    if(estimateAbort===ctrl) estimateAbort=null;
+  }
+}
+
+// Confirmed live response shape:
+//   data.bookClassList: [{id:"O", bookClassName:"BUSINESS", totalMiles:60000},
+//                        {id:"X", bookClassName:"ECONOMY",  totalMiles:30000}]
+//   data.peakSeason: null | boolean | string
+// Cabins are matched on bookClassName (falling back to the VN fare letter in
+// id); duplicates keep the cheapest.
+function extractEstimateCabins(json){
+  const data=(json&&json.data)||{};
+  const out={economy:null, premium_economy:null, business:null};
+  const put=(cab,miles)=>{ if(out[cab]==null||miles<out[cab]) out[cab]=miles; };
+  (data.bookClassList||[]).forEach(item=>{
+    if(!item||typeof item!=='object') return;
+    const miles=Number(item.totalMiles);
+    if(!isFinite(miles)) return;
+    const name=String(item.bookClassName||'').toUpperCase();
+    const id=String(item.id||'').toUpperCase();
+    if(/PREMIUM/.test(name) || (!name && id==='U')) put('premium_economy',miles);
+    else if(/BUSINESS|FIRST/.test(name) || (!name && id==='O')) put('business',miles);
+    else if(/ECONOMY/.test(name) || (!name && id==='X')) put('economy',miles);
+  });
+  return out;
+}
+function extractEstimateSeason(json){
+  const v=((json&&json.data)||{}).peakSeason;
+  if(v==null) return null;
+  if(v===true) return 'peak';
+  if(v===false) return 'regular';
+  const raw=String(v).toUpperCase();
+  if(/^(Y|YES|TRUE|1)$/.test(raw) || /PEAK|CAO/.test(raw)) return 'peak';
+  if(/^(N|NO|FALSE|0)$/.test(raw) || /REGULAR|LOW|NORMAL|TH/.test(raw)) return 'regular';
+  return null;
+}
+
+function estimateCabinCell(miles, cabinClass, label){
+  if(miles==null) return `<div class="cabin empty ${cabinClass}"><div class="cabin-name">${label}</div><div class="miles">—</div></div>`;
+  return `<div class="cabin ${cabinClass}">
+    <div class="cabin-name">${label}</div>
+    <div class="miles">${Number(miles).toLocaleString()}</div>
+    <div class="miles-l">miles</div>
+  </div>`;
+}
+function renderEstimateResult(json, iata){
+  const cabins=extractEstimateCabins(json);
+  const season=extractEstimateSeason(json);
+  // Same rule as real search results: only Vietnam Airlines' own metal has
+  // a Premium Economy cabin — every other SkyTeam partner only ever shows
+  // Economy and Business.
+  const cabinOrder = iata==='VN' ? ['economy','premium_economy','business'] : ['economy','business'];
+  const cabinLabels = {economy:'Economy', premium_economy:'Premium Economy', business:'Business'};
+  $('estimateCabins').innerHTML = `<div class="estimate-classes">${cabinOrder.map(c=>estimateCabinCell(cabins[c], c, cabinLabels[c])).join('')}</div>`;
+
+  const seasonEl=$('estimateSeason');
+  if(season==='peak'){ seasonEl.textContent='Peak season'; seasonEl.className='estimate-season peak'; }
+  else if(season==='regular'){ seasonEl.textContent='Regular season'; seasonEl.className='estimate-season regular'; }
+  else{ seasonEl.textContent=''; seasonEl.className='estimate-season'; }
+
+  // The CTA is the ONLY way to fire the live availability search — signed
+  // in or not — so someone who just wants the pricing never triggers one.
+  const anyMiles = cabinOrder.some(c=>cabins[c]!=null);
+  $('estimateFindBtn').style.display = anyMiles ? '' : 'none';
+  $('estimateStatus').textContent = anyMiles ? '' : 'This route returned no redemption cost information.';
+}
+
+$('estimateFindBtn').addEventListener('click', ()=>{
+  if(!token()){ openAuthModal('search'); return; }
+  runFlightSearch();
+});

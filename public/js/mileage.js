@@ -56,12 +56,12 @@ async function loadMileageCacheStatus(){
 }
 function refreshMCacheStatusUI(){
   if(!mCache||!mCache.syncedAt){
-    $('mCacheStatus').textContent='Not synced yet. Carriers, booking classes and origins load lazily as you use the form below, or click "Sync mileage data" to pre-warm everything at once.';
+    $('mCacheStatus').textContent='Not synced yet — carriers, booking classes and origins load lazily as you use the form below.';
   }else{
     // origins is a single shared list (same airports regardless of carrier),
     // not one per airline -- see the backend migration note in server.py.
     const nOrigins=(mCache.origins||[]).length;
-    $('mCacheStatus').textContent=`Last full sync ${mCache.syncedAt} · ${(mCache.carriers||[]).length} carrier(s) · ${nOrigins} shared origin airport(s) cached.`;
+    $('mCacheStatus').textContent=`Mileage data last synced ${mCache.syncedAt} · ${(mCache.carriers||[]).length} carrier(s) · ${nOrigins} origin airport(s) · refreshed every other week.`;
   }
   if(mCache&&mCache.lastFailures&&mCache.lastFailures.length){
     setMCacheWarning(`Last sync had failures: ${mCache.lastFailures.map(f=>`${f.resource}: ${f.error}`).join(' · ')}`);
@@ -74,7 +74,8 @@ async function loadMCarriers(){
     const r=await fetch('/api/mileage/carriers');
     const j=await r.json();
     if(!r.ok||j.error){ setSelectOptions($('mCarrier'),'<option value="">Failed to load</option>',true); setMStatus(j.message||'Failed to load carriers','error'); return; }
-    mCarriersList=j.data||[];
+    // Vietnam Airlines pinned to the top of the carrier list.
+    mCarriersList=pinPreferredCodes(j.data||[], ['VN']);
     const sel=$('mCarrier');
     sel.innerHTML='<option value="">Select carrier…</option>';
     mCarriersList.forEach(c=>{
@@ -124,7 +125,7 @@ async function loadMOrigins(iata){
     const r=await fetch(`/api/mileage/origins?airlineCode=${encodeURIComponent(iata)}`);
     const j=await r.json();
     if(!r.ok||j.error){ setSelectOptions($('mOrigin'),'<option value="">Failed to load</option>',true); setMStatus(j.message||'Failed to load origins','error'); return; }
-    const list=j.data||[];
+    const list=pinPreferredCodes(j.data||[], PREFERRED_AIRPORT_CODES);
     const sel=$('mOrigin');
     sel.innerHTML=list.length?'<option value="">Select origin</option>':'<option value="">No origins found</option>';
     list.forEach(a=>{ const opt=document.createElement('option'); opt.value=a.code; opt.textContent=`${a.label} (${a.code})`; sel.appendChild(opt); });
@@ -139,8 +140,9 @@ async function loadMOrigins(iata){
 // live site: instead of a generic unfiltered airport list, the destination
 // field is empty/disabled until we know exactly which airports are valid
 // for this carrier+origin, and says so plainly if there are none.
-$('mOrigin').addEventListener('change', async e=>{
-  const origin=e.target.value, iata=$('mCarrier').value;
+// Shared by the real 'change' handler below and applyRouteContextToMileage()
+// (carrying over a route from Award Search), so both stay in sync.
+async function loadMDestinationsFor(iata, origin){
   setSelectOptions($('mDestination'),'<option value="">Select destination</option>',true);
   if(!origin||!iata) return;
   setSelectOptions($('mDestination'),'<option value="">Loading…</option>',true);
@@ -148,14 +150,15 @@ $('mOrigin').addEventListener('change', async e=>{
     const r=await fetch(`/api/mileage/destinations?airlineCode=${encodeURIComponent(iata)}&origin=${encodeURIComponent(origin)}`);
     const j=await r.json();
     if(!r.ok||j.error){ setSelectOptions($('mDestination'),'<option value="">Failed to load</option>',true); setMStatus(j.message||'Failed to load destinations','error'); return; }
-    const list=j.data||[];
+    const list=pinPreferredCodes(j.data||[], PREFERRED_AIRPORT_CODES);
     const sel=$('mDestination');
     sel.innerHTML=list.length?'<option value="">Select destination</option>':'<option value="">This carrier has no destinations from this origin</option>';
     list.forEach(a=>{ const opt=document.createElement('option'); opt.value=a.code; opt.textContent=`${a.label} (${a.code})`; sel.appendChild(opt); });
     sel.disabled=!list.length;
     refreshSearchSelect(sel);
   }catch(e){ setSelectOptions($('mDestination'),'<option value="">Network error</option>',true); }
-});
+}
+$('mOrigin').addEventListener('change', e=>{ loadMDestinationsFor($('mCarrier').value, e.target.value); });
 
 $('mCarrier').addEventListener('change', async ()=>{
   const iata=$('mCarrier').value;
@@ -167,6 +170,40 @@ $('mCarrier').addEventListener('change', async ()=>{
   await Promise.all([loadMBookingClasses(iata), loadMOrigins(iata)]);
 });
 
+/* ---- carry over a route searched/estimated in Award Search ----
+   Only applies once per new search (tracked via routeContextVersion from
+   main.js), so revisiting this tab without a fresh search never clobbers
+   fields the visitor has since edited by hand. Carrier is only carried
+   over when it's actually in this tab's (broader) carrier list — booking
+   class / tier are left alone since neither has a meaningful equivalent
+   from an award-search route. */
+let mileageContextVersion = -1;
+async function applyRouteContextToMileage(){
+  if(!lastRouteContext || routeContextVersion===mileageContextVersion) return;
+  mileageContextVersion = routeContextVersion;
+  const {iata, origin, destination, date} = lastRouteContext;
+  if(!mCarriersList.some(c=>c.code===iata)) return;
+
+  const carrierSel=$('mCarrier');
+  if(carrierSel.value!==iata){
+    carrierSel.value=iata; refreshSearchSelect(carrierSel);
+    setSelectOptions($('mBookingClass'),'<option value="">Select fare group</option>',true);
+    $('mResults').innerHTML=''; setMStatus('');
+    await Promise.all([loadMBookingClasses(iata), loadMOrigins(iata)]);
+  }
+  const originSel=$('mOrigin');
+  if([...originSel.options].some(o=>o.value===origin)){
+    originSel.value=origin; refreshSearchSelect(originSel);
+    await loadMDestinationsFor(iata, origin);
+    const destSel=$('mDestination');
+    if([...destSel.options].some(o=>o.value===destination)){
+      destSel.value=destination; refreshSearchSelect(destSel);
+    }
+  }
+  const parsedDate=dateFromYMD(date);
+  if(parsedDate) mDatePicker.setValue(parsedDate);
+}
+
 // Response field names for the estimator are unconfirmed until tested
 // against the live API, so this searches a handful of likely keys and always
 // leaves the raw JSON visible in developer tools as a fallback.
@@ -177,8 +214,8 @@ function findNumericField(obj, keys){
   }
   return null;
 }
-function statCard(icon,label,val){
-  return `<div class="stat-card"><div class="stat-label"><span class="stat-icon">${icon}</span>${label}</div><div class="stat-value">${val==null?'—':val.toLocaleString()}</div></div>`;
+function statCard(label,val){
+  return `<div class="stat-card"><div class="stat-label">${label}</div><div class="stat-value">${val==null?'—':val.toLocaleString()}</div></div>`;
 }
 function renderMileageResult(json){
   const distance=findNumericField(json,['distance','flightDistance','mileage','miles']);
@@ -188,9 +225,9 @@ function renderMileageResult(json){
     <div class="section-title" style="margin-top:22px;">Result</div>
     <p class="muted" style="margin:4px 0 4px;">Estimates are indicative only, valid at the time of calculation.</p>
     <div class="stat-grid">
-      ${statCard('✈️','Flight distance',distance)}
-      ${statCard('➕','Bonus miles',rewardMiles)}
-      ${statCard('🌐','Qualifying miles',qualifyingMiles)}
+      ${statCard('Flight distance',distance)}
+      ${statCard('Bonus miles',rewardMiles)}
+      ${statCard('Qualifying miles',qualifyingMiles)}
     </div>`;
 }
 
@@ -227,37 +264,3 @@ $('mCalcBtn').addEventListener('click', async ()=>{
   finally{ btn.disabled=false; btn.classList.remove('is-loading'); label.textContent='Calculate miles'; }
 });
 
-$('mSyncBtn').addEventListener('click', async ()=>{
-  $('mSyncBtn').disabled=true; $('mResetBtn').disabled=true;
-  $('mCacheStatus').textContent='Syncing… carriers + reserved accounts, then booking classes per carrier (~1.5s each).';
-  setMCacheWarning('');
-  const progress=startProgressPoll('/api/mileage/sync-progress',{wrap:'mSyncProgress',fill:'mSyncProgressFill',label:'mSyncProgressLabel',pct:'mSyncProgressPct'});
-  try{
-    const r=await fetch('/api/mileage/sync',{method:'POST'});
-    const text=await r.text(); renderDebugJson($('mDebugRes'), text);
-    let s; try{s=JSON.parse(text);}catch{s={};}
-    if(!r.ok||s.success===false){ $('mCacheStatus').textContent='Sync failed.'; setMCacheWarning(s.message||`Sync failed (HTTP ${r.status}).`); }
-    else{
-      await loadMileageCacheStatus();
-      const fn=s.failureCount?` · ${s.failureCount} failure(s)`:'';
-      $('mCacheStatus').textContent=`Synced ${s.totalAirlines} carrier(s) at ${s.syncedAt}${fn}.`;
-      if(s.failures&&s.failures.length) setMCacheWarning(s.failures.map(f=>`${f.resource}: ${f.error}`).join(' · '));
-      await Promise.all([loadMCarriers(), loadMReservedAccounts()]);
-    }
-  }catch(e){ $('mCacheStatus').textContent='Sync failed.'; setMCacheWarning('Network error during sync: '+e.message); }
-  finally{ progress.stop(); progress.finish(); progress.hide(); $('mSyncBtn').disabled=false; $('mResetBtn').disabled=false; }
-});
-$('mResetBtn').addEventListener('click', async ()=>{
-  $('mResetBtn').disabled=true;
-  try{
-    const r=await fetch('/api/mileage/reset-cache',{method:'POST'});
-    renderDebugJson($('mDebugRes'), await r.text());
-    await loadMileageCacheStatus();
-    setSelectOptions($('mBookingClass'),'<option value="">Select fare group</option>',true);
-    setSelectOptions($('mOrigin'),'<option value="">Select origin</option>',true);
-    setSelectOptions($('mDestination'),'<option value="">Select destination</option>',true);
-    $('mResults').innerHTML='';
-    await Promise.all([loadMCarriers(), loadMReservedAccounts()]);
-  }catch(e){ setMCacheWarning('Network error clearing cache: '+e.message); }
-  finally{ $('mResetBtn').disabled=false; }
-});

@@ -1,2 +1,11 @@
 __pycache__/
 *.pyc
+node_modules/
+.vercel/
+.env*
+graphify-out/
+# Local AI-assistant state — only the shared launch config is tracked.
+.claude/*
+!.claude/launch.json
+CLAUDE.md
+.agents/
