@@ -62,20 +62,23 @@ no build command). Everything is zero-config:
   are the durable baseline. Refresh them with the sync workflow below (or by
   running `python scripts/sync_data.py` locally) and commit the result.
 
-### Refreshing route & mileage data (every other week)
+### Refreshing route & mileage data (monthly)
 
 The in-page sync buttons are gone — data refreshes now go through
 `scripts/sync_data.py`, which reruns the same sync code and writes the
 updated `data/*.json`:
 
-- **One click from the browser:** GitHub repo → *Actions* → **Sync VNA
-  data** → *Run workflow*. It signs in with the `VNA_USERNAME` /
-  `VNA_PASSWORD` repo secrets (add them under *Settings → Secrets and
-  variables → Actions*; optional `VNA_LOGIN_TYPE` = `email` | `phone` |
-  `bsv`), refreshes both caches, commits to `main`, and Vercel auto-deploys
-  that commit. This is the closest thing to a "sync button in the Vercel
-  dashboard" — Vercel functions can't write durable files, so the refresh
-  has to land as a commit, and every commit to `main` redeploys anyway.
+- **Automatic:** the **Sync VNA data** GitHub Action runs itself at the
+  start of every month (`.github/workflows/sync-data.yml`), signing in with
+  the `VNA_USERNAME` / `VNA_PASSWORD` repo secrets (add them under
+  *Settings → Secrets and variables → Actions*; optional `VNA_LOGIN_TYPE` =
+  `email` | `phone` | `bsv`), refreshing both caches, committing to `main`,
+  and Vercel auto-deploys that commit. This is the closest thing to a "sync
+  button in the Vercel dashboard" — Vercel functions can't write durable
+  files, so the refresh has to land as a commit, and every commit to `main`
+  redeploys anyway.
+- **On demand:** GitHub repo → *Actions* → **Sync VNA data** → *Run
+  workflow*, any time you don't want to wait for the monthly run.
 - **Locally:** `VNA_USERNAME=… VNA_PASSWORD=… python scripts/sync_data.py`,
   then commit `data/*.json` and push.
 
@@ -180,10 +183,10 @@ python -m unittest discover tests
 1. Sign in (top-right pill) with your Vietnam Airlines account (email, phone
    number, or membership number + password — or paste an existing bearer
    token).
-2. The repo ships with pre-synced route and mileage caches. Refresh them
-   every other week via the **Sync VNA data** GitHub Action (or
-   `python scripts/sync_data.py` locally) — see "Refreshing route & mileage
-   data" above.
+2. The repo ships with pre-synced route and mileage caches. These refresh
+   automatically every month via the **Sync VNA data** GitHub Action (or
+   run it on demand, or `python scripts/sync_data.py` locally) — see
+   "Refreshing route & mileage data" above.
 
 ## License
 
