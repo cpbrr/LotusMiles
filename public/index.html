@@ -5,13 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Mobile browsers paint the very-top pull-down overscroll strip (and the
      address-bar chrome behind it) from theme-color, not from the page's own
-     CSS background -- without this, light mode shows a white flash at the
-     top no matter what html/body{background} says. Kept in sync with the
-     current theme (light/dark toggle, not just OS preference) in
-     utils.js/applyTheme(). -->
-<meta name="theme-color" id="themeColorMeta" content="#e9edf4">
+     CSS background -- without this the pull-down flashes white no matter
+     what html/body{background} says. Single dark theme now, so this is a
+     fixed value, not JS-driven. -->
+<meta name="theme-color" content="#0c1018">
 <title>Lotusmiles Hub</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@400;600;700&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/app.css">
 <!-- Vercel Web Analytics + Speed Insights. The external scripts are served
      same-origin under /_vercel/ and self-initialize automatic page-view and
@@ -32,13 +34,7 @@
       <button class="brand" id="brandHome" type="button" title="Home">
         <span class="logo" aria-hidden="true">
           <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" focusable="false">
-            <defs>
-              <linearGradient id="lotusGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#eec27f"/>
-                <stop offset="1" stop-color="#b96f35"/>
-              </linearGradient>
-            </defs>
-            <g fill="url(#lotusGrad)">
+            <g fill="#c8a668">
               <path d="M32 7 C38 16.5 38 27 32 38.5 C26 27 26 16.5 32 7 Z"/>
               <path d="M14.5 13 C24 16 30 24 31.4 36.5 C21.5 32.5 15.5 24 14.5 13 Z"/>
               <path d="M49.5 13 C40 16 34 24 32.6 36.5 C42.5 32.5 48.5 24 49.5 13 Z"/>
@@ -48,18 +44,19 @@
             </g>
           </svg>
         </span>
-        <span>Lotusmiles Hub<small>Vietnam Airlines</small></span>
+        <span>Lotusmiles</span>
       </button>
       <div class="topbar-actions">
-        <button class="theme-btn" id="themeBtn" type="button" title="Toggle light / dark theme">◐</button>
-        <button class="conn-pill" id="connPill" type="button"><span class="dot" id="connDot"></span><span id="connText">Not signed in</span></button>
-        <button class="logout-pill" id="topLogoutBtn" type="button" style="display:none;">Sign out</button>
+        <button class="avatar-btn" id="navAvatar" type="button" title="Account">
+          <span class="signin-label" id="avatarSignin">Sign in</span>
+          <span class="avatar-circle" id="avatarCircle">—</span>
+        </button>
       </div>
     </div>
     <nav class="nav-tabs" id="topTabs">
       <button data-tab="member" class="active" type="button">My Lotusmiles</button>
-      <button data-tab="mileage" type="button">Earn Miles</button>
-      <button data-tab="rewards" type="button">Redeem Miles</button>
+      <button data-tab="mileage" type="button">Earn</button>
+      <button data-tab="rewards" type="button">Redeem</button>
     </nav>
   </div>
 </header>
@@ -77,30 +74,56 @@
     <button class="btn primary" id="memberSigninBtn" type="button" style="padding:12px 28px;font-size:14px;">Sign in</button>
   </div>
 
-  <div class="member-layout" id="memberLayout" style="display:none;">
-    <div class="member-main">
-      <div id="memberCard"></div>
-
-      <div class="mtabs" id="memberTabs">
-        <button data-mtab="overview" class="active" type="button">Membership</button>
-        <button data-mtab="activity" type="button">Miles Activity</button>
-        <button data-mtab="profile" type="button">Profile &amp; Account</button>
-      </div>
-
-      <div id="memberOverview"></div>
-      <div id="memberActivity" style="display:none;"></div>
-      <div id="memberProfile" style="display:none;"></div>
-      <div class="status" id="memberStatus"></div>
-    </div>
-
-    <aside class="flights-side">
-      <h3>Upcoming flights</h3>
-      <div id="memberFlights"></div>
-      <button class="side-refresh" id="memberRefreshBtn" type="button">↻ Refresh account data</button>
-    </aside>
+  <div class="dash-welcome" id="memberWelcome" style="display:none;">
+    <div>Welcome back, <b id="memberWelcomeName"></b></div>
+    <div class="memno">Member No. <b id="memberWelcomeNo"></b></div>
   </div>
 
+  <div class="dash-grid" id="memberLayout" style="display:none;">
+    <div class="dash-left">
+      <div id="memberCard"></div>
+      <div id="memberBalance"></div>
+    </div>
+
+    <div class="dash-right">
+      <div class="dash-section-head">
+        Your status
+        <button class="dash-refresh" id="memberRefreshBtn" type="button">↻ Refresh</button>
+      </div>
+      <div id="memberStatusPanel"></div>
+
+      <div class="dash-section-head">Upcoming journeys</div>
+      <div class="journeys-row" id="memberFlights"></div>
+
+      <div class="dash-section-head with-link">
+        Latest activity
+        <a href="#" id="seeAllActivityLink">See all →</a>
+      </div>
+      <div id="memberActivityPreview"></div>
+    </div>
+
+    <div class="dash-full" id="memberExtra"></div>
+  </div>
+  <div class="status" id="memberStatus"></div>
+
 </div> <!-- /#tabMember -->
+
+<!-- ================================================================
+     PROFILE (reached via the topbar avatar, not a nav tab)
+     ================================================================ -->
+<div id="tabProfile" style="display:none;">
+  <div class="profile-back">
+    <a href="#" id="profileBackLink">← Back to My Lotusmiles</a>
+  </div>
+  <div class="ptabs" id="profileTabs">
+    <button data-ptab="activity" type="button">Miles Activity</button>
+    <button data-ptab="profile" class="active" type="button">Profile &amp; Account</button>
+  </div>
+  <div class="pcontent">
+    <div id="memberActivity" style="display:none;"></div>
+    <div id="memberProfile" style="display:none;"></div>
+  </div>
+</div> <!-- /#tabProfile -->
 
 <!-- ================================================================
      REDEEM MILES (rewards) — reward flights + upgrade & baggage
@@ -109,6 +132,7 @@
 <div id="tabRewards" style="display:none;">
 
   <div class="hero">
+    <div class="eyebrow">REDEEM MILES</div>
     <h1>Spend your miles where they matter.</h1>
     <p>Search reward flights, price cabin upgrades and redeem extra baggage allowance — all from your Lotusmiles balance.</p>
   </div>
@@ -357,6 +381,7 @@
 <div id="tabMileage" style="display:none;">
 
   <div class="hero">
+    <div class="eyebrow">MILES CALCULATOR</div>
     <h1>How many miles will you earn?</h1>
     <p>Estimate the reward and qualifying miles a flight earns, across Vietnam Airlines and its partner carriers — no sign-in required.</p>
   </div>
@@ -517,22 +542,53 @@
 </div>
 
 <footer class="site-footer">
-  <p>Lotusmiles Hub is an independent, unofficial tool and is <b>not affiliated with, endorsed by, or connected to Vietnam Airlines</b> in any way.</p>
-  <p>Your credentials and account information are never stored here — every request is passed directly on to the Vietnam Airlines website. Award route &amp; mileage reference data is synced every other week.</p>
+  <div class="footer-row">
+    <span class="footer-brand">
+      <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" width="14" height="14" aria-hidden="true">
+        <g fill="#5d6b82">
+          <path d="M32 7 C38 16.5 38 27 32 38.5 C26 27 26 16.5 32 7 Z"/>
+          <path d="M14.5 13 C24 16 30 24 31.4 36.5 C21.5 32.5 15.5 24 14.5 13 Z"/>
+          <path d="M49.5 13 C40 16 34 24 32.6 36.5 C42.5 32.5 48.5 24 49.5 13 Z"/>
+          <path d="M5 31 C13.5 28.5 24 31.5 30.2 40 C20.5 43.5 10 40 5 31 Z"/>
+          <path d="M59 31 C50.5 28.5 40 31.5 33.8 40 C43.5 43.5 54 40 59 31 Z"/>
+          <path d="M13 47.5 C22 42 42 42 51 47.5 C42 53.5 22 53.5 13 47.5 Z"/>
+        </g>
+      </svg>
+      Lotusmiles Hub — unofficial &amp; independent, not affiliated with Vietnam Airlines.
+    </span>
+    <button class="footer-verify-toggle" id="verifyToggle" type="button" aria-expanded="false" aria-controls="verifyPanel">
+      <span>Security &amp; privacy details</span>
+      <span class="caret" aria-hidden="true">▶</span>
+    </button>
+  </div>
 
-  <details class="trust-details">
-    <summary>How to verify this yourself, not just take our word for it</summary>
-    <div class="trust-body">
-      <ul>
-        <li>Open your browser's <b>DevTools → Network tab</b>, sign in, and check the response headers: every API response carries <code>Cache-Control: no-store</code> and no <code>Set-Cookie</code> is ever returned.</li>
-        <li>Check <b>DevTools → Application → Storage</b>: this site sets <b>zero cookies</b>. The only <code>localStorage</code> entries are your theme choice and carrier-priority order — never a password or token.</li>
-        <li>Your sign-in token lives only in this tab's JavaScript memory. Refresh the page or close the tab and it's gone — nothing to steal from disk because nothing is ever written to disk.</li>
-        <li>The page's Content-Security-Policy only allows network requests back to this site — try running <code>fetch('https://example.com')</code> in the console and watch it get blocked.</li>
-        <li>The backend that handles your credentials is open source: read exactly what it does with them in <code>api/index.py</code>, or report a concern via <code>SECURITY.md</code>.</li>
-      </ul>
-      <p class="trust-build" id="trustBuild"></p>
+  <div class="footer-verify" id="verifyPanel">
+    <div class="footer-verify-intro">
+      Your credentials and account information are never stored here — every request passes straight through to the Vietnam Airlines website. Award route &amp; mileage reference data syncs every other week. Here's how to check that yourself:
     </div>
-  </details>
+    <div class="footer-verify-grid">
+      <div>
+        <div class="fv-h">Network</div>
+        <div class="fv-b">DevTools → Network: responses carry <code>Cache-Control: no-store</code>, no <code>Set-Cookie</code>.</div>
+      </div>
+      <div>
+        <div class="fv-h">Storage</div>
+        <div class="fv-b">DevTools → Application: zero cookies. Only <code>localStorage</code> is carrier-priority order — never a token.</div>
+      </div>
+      <div>
+        <div class="fv-h">Session memory</div>
+        <div class="fv-b">Your sign-in token lives only in this tab's JS memory — refresh or close it and it's gone, nothing written to disk.</div>
+      </div>
+      <div>
+        <div class="fv-h">Content Security Policy</div>
+        <div class="fv-b">Try <code>fetch('https://example.com')</code> in the console — CSP blocks anything outside this site.</div>
+      </div>
+      <div class="fv-wide">
+        <div class="fv-h">Open source</div>
+        <div class="fv-b">The backend that handles your credentials is public: read <code>api/index.py</code>, or report a concern via <code>SECURITY.md</code>. <span id="trustBuild"></span></div>
+      </div>
+    </div>
+  </div>
 </footer>
 
 <script src="/js/utils.js"></script>

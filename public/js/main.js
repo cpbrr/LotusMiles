@@ -26,6 +26,7 @@ async function showTab(tab){
   Object.entries(TAB_IDS).forEach(([name,id])=>{
     $(id).style.display = name===tab ? '' : 'none';
   });
+  $('tabProfile').style.display = 'none';
   document.querySelectorAll('#topTabs button').forEach(b=>b.classList.toggle('active', b.dataset.tab===tab));
   if(tab==='mileage'){ if(!mileageInitDone) await initMileageTab(); applyRouteContextToMileage(); }
   // Redeem Miles hosts the upgrade/baggage calculators as sub-sections —
@@ -40,9 +41,33 @@ document.querySelectorAll('#topTabs button').forEach(b=>{
 // Brand acts as a home button: back to the default (My Lotusmiles) tab.
 $('brandHome').addEventListener('click', ()=>{ showTab('member'); window.scrollTo({top:0}); });
 
-/* ---- theme ---- */
-initTheme();
-$('themeBtn').addEventListener('click', toggleTheme);
+/* ---- profile page (reached via the topbar avatar or "See all" activity
+   link — not one of the top-level nav tabs, so none of them shows active
+   while it's open) ---- */
+function showProfile(subtab){
+  Object.values(TAB_IDS).forEach(id=>{ $(id).style.display = 'none'; });
+  document.querySelectorAll('#topTabs button').forEach(b=>b.classList.remove('active'));
+  $('tabProfile').style.display = '';
+  const tab = subtab==='activity' ? 'activity' : 'profile';
+  document.querySelectorAll('#profileTabs button').forEach(b=>b.classList.toggle('active', b.dataset.ptab===tab));
+  $('memberActivity').style.display = tab==='activity' ? '' : 'none';
+  $('memberProfile').style.display  = tab==='profile'  ? '' : 'none';
+  if(tab==='activity' && token()) initTransactionsTab();
+  window.scrollTo({top:0});
+}
+document.querySelectorAll('#profileTabs button').forEach(b=>{
+  b.addEventListener('click', ()=>showProfile(b.dataset.ptab));
+});
+$('profileBackLink').addEventListener('click', (e)=>{ e.preventDefault(); showTab('member'); });
+$('seeAllActivityLink').addEventListener('click', (e)=>{ e.preventDefault(); showProfile('activity'); });
+
+/* ---- footer "Security & privacy details" toggle ---- */
+$('verifyToggle').addEventListener('click', ()=>{
+  const btn = $('verifyToggle'), panel = $('verifyPanel');
+  const open = btn.getAttribute('aria-expanded') !== 'true';
+  btn.setAttribute('aria-expanded', String(open));
+  panel.classList.toggle('open', open);
+});
 
 /* ---- date pickers ---- */
 const departureDatePicker = createDatePicker('departureDate', { min: ()=>new Date() });
