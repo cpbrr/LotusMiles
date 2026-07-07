@@ -99,9 +99,12 @@ body.tier-million{--tier-bg-a:rgba(226,187,98,.18);--tier-bg-b:rgba(80,130,200,.
 h1,h2,h3,.hero h1,.mileage-title,.mpanel h3,.member-signin h2,.modal h2,
 .dash-section-head,.profile-name,.eyebrow-value{font-family:var(--font-serif);}
 
-/* ---- top bar ---- */
+/* ---- top bar ----
+   Scrolls away with the rest of the page (not sticky/fixed): the design is
+   transparent over the page's own background gradient, so pinning it at
+   top:0 let scrolled-past content show through and visually collide with
+   the nav/avatar sitting on top of it. */
 .topbar{
-  position:sticky;top:0;z-index:50;
   background:transparent;
 }
 .topbar-inner{
@@ -1092,10 +1095,10 @@ details.debug[open] > summary::before{content:"▾ ";}
   .brand .logo{width:20px;height:20px;}
   .brand .logo svg{width:20px;height:20px;}
   .topbar-actions{margin-left:auto;gap:6px;flex-shrink:1;min-width:0;}
-  .nav-tabs{display:flex;width:100%;overflow-x:auto;height:auto;scrollbar-width:none;padding:0 14px;gap:18px;}
+  .nav-tabs{display:flex;justify-content:center;width:100%;overflow-x:auto;height:auto;scrollbar-width:none;padding:0 14px 18px;gap:18px;}
   .nav-tabs::-webkit-scrollbar{display:none;}
   .nav-tabs button{padding:11px 0;white-space:nowrap;height:auto;flex:0 0 auto;}
-  .hero{padding:36px 14px 0;}
+  .hero{padding:20px 14px 0;}
   .hero h1{font-size:26px;}
   .hero p{font-size:13px;}
   .fields{flex-direction:column;}
