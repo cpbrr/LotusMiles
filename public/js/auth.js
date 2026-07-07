@@ -47,13 +47,23 @@ function setAppTierClass(tierClass){
   if(APP_TIER_CLASSES.includes(tierClass)) document.body.classList.add(tierClass);
 }
 
+// Initials for the topbar avatar circle, derived from the member's real
+// name once profile data has loaded (member.js calls setAvatarName after
+// renderMemberPage). Falls back to a neutral mark before that data arrives.
+function setAvatarName(name){
+  const el = $('avatarCircle');
+  if(!el) return;
+  const initials = String(name||'').trim().split(/\s+/).filter(Boolean).slice(-2).map(w=>w[0]).join('').toUpperCase();
+  el.textContent = initials || '—';
+}
+
 function setConn(ok){
-  $('connDot').className = 'dot' + (ok ? ' ok' : '');
-  $('connText').textContent = ok ? (connectedMemberNumber || 'Signed in') : 'Not signed in';
-  $('topLogoutBtn').style.display = ok ? '' : 'none';
+  const btn = $('navAvatar');
+  if(btn) btn.classList.toggle('signed-in', ok);
   if(!ok){
     connectedMemberNumber = '';
     setAppTierClass('');
+    setAvatarName('');
   }
 }
 
@@ -133,14 +143,13 @@ $('confirmLogoutBtn').addEventListener('click', ()=>{ closeConfirmLogout(); logo
 $('confirmCancelBtn').addEventListener('click', closeConfirmLogout);
 $('confirmModal').addEventListener('click', (e)=>{ if(e.target === $('confirmModal')) closeConfirmLogout(); });
 
-$('connPill').addEventListener('click', () => {
+$('navAvatar').addEventListener('click', () => {
   if(token()){
-    if(typeof showTab === 'function') showTab('member');
+    if(typeof showProfile === 'function') showProfile('profile');
     return;
   }
   openAuthModal(null);
 });
-$('topLogoutBtn').addEventListener('click', openConfirmLogout);
 $('logoutBtn').addEventListener('click', openConfirmLogout);
 $('modalClose').addEventListener('click', closeAuthModal);
 $('authModal').addEventListener('click', (e)=>{ if(e.target === $('authModal')) closeAuthModal(); });

@@ -589,10 +589,12 @@ API_SECURITY_HEADERS = {
 # script-src stays 'self' (no 'unsafe-inline'): the Vercel Analytics /
 # Speed Insights scripts load same-origin from /_vercel/ with no inline
 # bootstrap (see index.html). style-src keeps 'unsafe-inline' because the UI
-# uses inline style="" attributes; the insights connect-src domains allow
-# their telemetry beacons.
-STATIC_CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-              "img-src 'self' data:; font-src 'self'; connect-src 'self' https://vercel-insights.com https://*.vercel-insights.com https://vercel-speed-insights.com https://*.vercel-speed-insights.com; object-src 'none'; "
+# uses inline style="" attributes, plus fonts.googleapis.com for the Source
+# Serif 4 / Instrument Sans stylesheet; font-src allows fonts.gstatic.com for
+# the actual woff2 files that stylesheet references. The insights connect-src
+# domains allow their telemetry beacons.
+STATIC_CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+              "img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://vercel-insights.com https://*.vercel-insights.com https://vercel-speed-insights.com https://*.vercel-speed-insights.com; object-src 'none'; "
               "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
 
