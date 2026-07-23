@@ -54,6 +54,7 @@
         <button class="theme-btn" id="themeBtn" type="button" title="Toggle light / dark theme">◐</button>
         <button class="conn-pill" id="connPill" type="button"><span class="dot" id="connDot"></span><span id="connText">Not signed in</span></button>
         <button class="logout-pill" id="topLogoutBtn" type="button" style="display:none;">Sign out</button>
+        <button class="avatar-btn" id="avatarBtn" type="button" style="display:none;" title="Profile"></button>
       </div>
     </div>
     <nav class="nav-tabs" id="topTabs">
@@ -78,29 +79,61 @@
   </div>
 
   <div class="member-layout" id="memberLayout" style="display:none;">
-    <div class="member-main">
-      <div id="memberCard"></div>
-
-      <div class="mtabs" id="memberTabs">
-        <button data-mtab="overview" class="active" type="button">Membership</button>
-        <button data-mtab="activity" type="button">Miles Activity</button>
-        <button data-mtab="profile" type="button">Profile &amp; Account</button>
-      </div>
-
-      <div id="memberOverview"></div>
-      <div id="memberActivity" style="display:none;"></div>
-      <div id="memberProfile" style="display:none;"></div>
-      <div class="status" id="memberStatus"></div>
+    <div class="dash-welcome">
+      <div class="hi" id="dashWelcome"></div>
+      <div class="no" id="dashMemberNo"></div>
     </div>
 
-    <aside class="flights-side">
-      <h3>Upcoming flights</h3>
-      <div id="memberFlights"></div>
-      <button class="side-refresh" id="memberRefreshBtn" type="button">↻ Refresh account data</button>
-    </aside>
+    <div class="dash-grid">
+      <div class="dash-left">
+        <div id="memberCard"></div>
+        <div class="dash-balance" id="dashBalance"></div>
+        <div class="dash-expiry-line" id="memberExpiryLine"></div>
+        <div class="dash-stats" id="memberDashStats"></div>
+      </div>
+
+      <div class="dash-right">
+        <div id="memberOverview"></div>
+
+        <h3 style="font-family:var(--font-serif);font-size:19px;font-weight:600;margin:26px 0 14px;">Upcoming journeys</h3>
+        <div id="memberFlights"></div>
+
+        <div class="dash-activity">
+          <div class="dash-activity-head">
+            <span class="t">Latest activity</span>
+            <a href="#" class="activity-see-all" id="memberSeeAllBtn">See all →</a>
+          </div>
+          <div id="memberActivityPreview"></div>
+        </div>
+
+        <div id="memberInviteBox"></div>
+      </div>
+    </div>
+
+    <button class="side-refresh" id="memberRefreshBtn" type="button" style="margin-top:20px;">↻ Refresh account data</button>
+    <div class="status" id="memberStatus"></div>
   </div>
 
 </div> <!-- /#tabMember -->
+
+<!-- ================================================================
+     PROFILE (Miles Activity / Profile & Account) — reached via the
+     topbar avatar or the Dashboard's "See all" link, not a nav tab.
+     ================================================================ -->
+<div id="viewProfile" style="display:none;">
+
+  <a href="#" class="profile-back" id="profileBackBtn">← Back to My Lotusmiles</a>
+  <div class="profile-header" id="profileHeader"></div>
+
+  <div class="mtabs" id="memberTabs">
+    <button data-mtab="activity" type="button">Miles Activity</button>
+    <button data-mtab="profile" class="active" type="button">Profile &amp; Account</button>
+  </div>
+
+  <div id="memberActivity" style="display:none;"></div>
+  <div id="memberProfile"></div>
+
+</div> <!-- /#viewProfile -->
 
 <!-- ================================================================
      REDEEM MILES (rewards) — reward flights + upgrade & baggage
@@ -117,10 +150,10 @@
        needs more polish before going public. Remove the inline style to
        re-enable it; everything behind it still works. -->
   <div class="seg page-seg" id="modeSeg">
-    <button data-mode="airline" class="active" type="button">Reward Flights (Airlines)</button>
+    <button data-mode="airline" class="active" type="button">Reward flights</button>
     <button data-mode="airport" type="button" style="display:none;">Reward Flights (Airports)</button>
-    <button data-mode="upgrade" type="button">Upgrade Calculator</button>
-    <button data-mode="baggage" type="button">Baggage Calculator</button>
+    <button data-mode="upgrade" type="button">Upgrade calculator</button>
+    <button data-mode="baggage" type="button">Baggage calculator</button>
   </div>
 
   <div id="areaFlights">
@@ -517,19 +550,34 @@
 </div>
 
 <footer class="site-footer">
-  <p>Lotusmiles Hub is an independent, unofficial tool and is <b>not affiliated with, endorsed by, or connected to Vietnam Airlines</b> in any way.</p>
-  <p>Your credentials and account information are never stored here — every request is passed directly on to the Vietnam Airlines website. Award route &amp; mileage reference data is synced every other week.</p>
+  <p>Lotusmiles Hub — unofficial &amp; independent, not affiliated with Vietnam Airlines.</p>
 
   <details class="trust-details">
-    <summary>How to verify this yourself, not just take our word for it</summary>
+    <summary>Security &amp; privacy details</summary>
     <div class="trust-body">
-      <ul>
-        <li>Open your browser's <b>DevTools → Network tab</b>, sign in, and check the response headers: every API response carries <code>Cache-Control: no-store</code> and no <code>Set-Cookie</code> is ever returned.</li>
-        <li>Check <b>DevTools → Application → Storage</b>: this site sets <b>zero cookies</b>. The only <code>localStorage</code> entries are your theme choice and carrier-priority order — never a password or token.</li>
-        <li>Your sign-in token lives only in this tab's JavaScript memory. Refresh the page or close the tab and it's gone — nothing to steal from disk because nothing is ever written to disk.</li>
-        <li>The page's Content-Security-Policy only allows network requests back to this site — try running <code>fetch('https://example.com')</code> in the console and watch it get blocked.</li>
-        <li>The backend that handles your credentials is open source: read exactly what it does with them in <code>api/index.py</code>, or report a concern via <code>SECURITY.md</code>.</li>
-      </ul>
+      <p>Your credentials and account information are never stored here — every request passes straight through to Vietnam Airlines. Award route &amp; mileage reference data syncs every other week. Here's how to check that yourself:</p>
+      <div class="trust-grid">
+        <div>
+          <div class="trust-label">Network</div>
+          <div class="trust-text">DevTools → Network: responses carry <code>Cache-Control: no-store</code>, no <code>Set-Cookie</code>.</div>
+        </div>
+        <div>
+          <div class="trust-label">Storage</div>
+          <div class="trust-text">DevTools → Application: zero cookies. Only <code>localStorage</code> is theme &amp; carrier order — never a token.</div>
+        </div>
+        <div>
+          <div class="trust-label">Session memory</div>
+          <div class="trust-text">Your sign-in token lives only in this tab's JS memory — refresh or close it and it's gone, nothing written to disk.</div>
+        </div>
+        <div>
+          <div class="trust-label">Content Security Policy</div>
+          <div class="trust-text">Try <code>fetch('https://example.com')</code> in the console — CSP blocks anything outside this site.</div>
+        </div>
+        <div class="trust-grid-wide">
+          <div class="trust-label">Open source</div>
+          <div class="trust-text">The backend that handles your credentials is public: read <code>api/index.py</code>, or report a concern via <code>SECURITY.md</code>.</div>
+        </div>
+      </div>
       <p class="trust-build" id="trustBuild"></p>
     </div>
   </details>

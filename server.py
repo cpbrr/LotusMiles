@@ -93,7 +93,7 @@ class DevHandler(api.ApiHandler):
         if path in ("/", "/index.html"):
             self._send_static("index.html")
             return
-        if path.startswith("/css/") or path.startswith("/js/") or path in ("/favicon.ico", "/favicon.svg"):
+        if path.startswith("/css/") or path.startswith("/js/") or path.startswith("/img/") or path in ("/favicon.ico", "/favicon.svg"):
             self._send_static(path)
             return
         super().do_GET()
