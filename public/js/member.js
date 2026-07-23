@@ -47,13 +47,11 @@ function showMemberLayout(){
 }
 
 function renderMemberSkeleton(){
-  $('memberCard').innerHTML = '<div class="skel" style="height:170px;border-radius:16px;"></div>';
-  $('memberOverview').innerHTML =
-    '<div class="mstat-grid"><div class="skel" style="height:90px;"></div><div class="skel" style="height:90px;"></div><div class="skel" style="height:90px;"></div></div>'+
-    '<div class="skel" style="height:180px;margin-bottom:14px;"></div>'+
-    '<div class="skel" style="height:120px;"></div>';
+  $('memberCard').innerHTML = '<div class="skel" style="height:170px;border-radius:18px;"></div>';
+  $('memberOverview').innerHTML = '<div class="skel" style="height:150px;"></div>';
   $('memberProfile').innerHTML = '<div class="skel" style="height:300px;"></div>';
-  $('memberFlights').innerHTML = '<div class="skel" style="height:110px;margin-bottom:12px;"></div><div class="skel" style="height:110px;"></div>';
+  $('memberFlights').innerHTML = '<div class="journey-row"><div class="skel" style="height:110px;flex:1 1 300px;"></div><div class="skel" style="height:110px;flex:1 1 300px;"></div></div>';
+  $('memberActivityPreview').innerHTML = '<div class="skel" style="height:70px;"></div>';
 }
 
 // Entry point: called on tab switch, sign-in, and manual refresh.
@@ -82,6 +80,7 @@ async function initMemberTab(forceRefresh){
     if(e instanceof AuthExpiredError){
       memberLoaded = false;
       setConn(false);
+      if($('viewProfile').style.display !== 'none') hideProfileView();
       showMemberSignin();
     }else{
       // Translate the raw middleware/SOAP faults into something actionable.
@@ -92,9 +91,14 @@ async function initMemberTab(forceRefresh){
           <span class="muted">Raw error: ${escapeHtml(e.message)}</span>`;
       }
       $('memberCard').innerHTML='';
+      $('dashBalance').innerHTML='';
+      $('memberExpiryLine').innerHTML='';
+      $('memberDashStats').innerHTML='';
+      $('memberInviteBox').innerHTML='';
       $('memberOverview').innerHTML=`<div class="empty-row">${msg}</div>`;
       $('memberProfile').innerHTML='';
       $('memberFlights').innerHTML='';
+      $('memberActivityPreview').innerHTML='';
     }
   }finally{
     memberLoading = false;
@@ -106,33 +110,55 @@ function renderMemberPage(){
   setAppTierClass(tierClass);
   setConnectedMemberNumber((memberData.summary&&memberData.summary.identifierNo) || (memberData.profile&&memberData.profile.mainIdentifier) || '');
   renderMemberCard();
+  renderDashboardExtras();
   renderMemberOverview();
   renderMemberProfile();
   renderMemberFlights();
+  renderDashboardActivityPreview();
 }
 
-/* ---- membership card ---- */
+/* ---- membership card: tier-specific photo art with name/dates overlaid ---- */
+const TIER_CARD_IMAGES = {
+  'tier-register': 'register_card.png',
+  'tier-silver': 'silver_card.png',
+  'tier-titanium': 'titanium_card.png',
+  'tier-gold': 'golden_card.png',
+  'tier-platinum': 'platinum_card.png',
+  'tier-million': 'mm_card.png',
+};
+// "2026-07-31" or "31/07/2026" -> "07 / 2026" (mirrors prettyDate's dual
+// input-shape handling; used for the card's issue/expiry overlay).
+function monthYear(s){
+  if(!s) return '—';
+  let y, m;
+  if(/^\d{4}-\d{2}-\d{2}/.test(s)){ [y,m] = s.slice(0,7).split('-').map(Number); }
+  else if(/^\d{2}\/\d{2}\/\d{4}$/.test(s)){ const parts = s.split('/').map(Number); m = parts[1]; y = parts[2]; }
+  else return escapeHtml(s);
+  return `${String(m).padStart(2,'0')} / ${y}`;
+}
+// "Nguyen Tri Dung" -> "ND" (first letter of first + last token).
+function initialsFrom(name){
+  const parts = String(name||'').trim().split(/\s+/).filter(Boolean);
+  if(!parts.length) return '';
+  const first = parts[0][0]||'';
+  const last = parts.length>1 ? parts[parts.length-1][0] : '';
+  return (first+last).toUpperCase();
+}
+
 function renderMemberCard(){
   const s = memberData.summary;
-  const memberNo = String(s.identifierNo||'').replace(/(\d{4})(?=\d)/g,'$1 ');
   const tierClass = memberTierClass(s);
+  const img = TIER_CARD_IMAGES[tierClass] || TIER_CARD_IMAGES['tier-register'];
   $('memberCard').innerHTML = `
-    <div class="mcard ${tierClass}">
-      <div class="mcard-top">
-        <div>
-          <div class="mcard-brand">Lotusmiles · Vietnam Airlines</div>
-          <div class="mcard-name">${escapeHtml(s.embossedName||'')}</div>
-        </div>
-        <div class="mcard-tier ${tierClass}">${escapeHtml(s.currentTier||'')}</div>
-      </div>
-      <div class="mcard-bottom">
-        <div class="mcard-no">${escapeHtml(memberNo)}</div>
-        <div class="mcard-meta">
-          Member since ${prettyDate(s.enrolmentDate)}<br>
-          ${escapeHtml(s.currentTier||'Tier')} valid to ${prettyDate(s.currentTierEndDate)}
-        </div>
-      </div>
+    <div class="mcard-photo">
+      <img class="mcard-img" src="/img/cards/${img}" alt="Lotusmiles ${escapeHtml(s.currentTier||'')} membership card">
+      <div class="mcard-ov mcard-ov-name ${tierClass}">${escapeHtml((s.embossedName||'').toUpperCase())}</div>
+      <div class="mcard-ov mcard-ov-issue ${tierClass}">${monthYear(s.enrolmentDate)}</div>
+      <div class="mcard-ov mcard-ov-expiry ${tierClass}">${monthYear(s.currentTierEndDate)}</div>
     </div>`;
+  const avatar = $('avatarBtn');
+  avatar.className = 'avatar-btn ' + tierClass;
+  avatar.textContent = initialsFrom(s.embossedName);
 }
 
 function memberTierClass(s){
@@ -144,6 +170,57 @@ function memberTierClass(s){
   if(name.includes('titanium') || code==='T') return 'tier-titanium';
   if(name.includes('silver') || code==='S') return 'tier-silver';
   return 'tier-register';
+}
+
+/* ---- Dashboard left column: welcome row, balance, expiry, inline stats, invite ---- */
+function renderDashboardExtras(){
+  const s = memberData.summary;
+  const p = memberData.profile;
+
+  $('dashWelcome').innerHTML = `Welcome back, <b>${escapeHtml(s.embossedName||'')}</b>`;
+  $('dashMemberNo').innerHTML = `Member No. <b>${escapeHtml(String(s.identifierNo||''))}</b>`;
+
+  $('dashBalance').innerHTML = `
+    <div class="l">Available miles</div>
+    <div class="v">${fmtNum(s.availableBonusMiles)}</div>`;
+
+  const exp = (s.expirationPoints||[]).slice().sort((a,b)=>String(a.expirationDate).localeCompare(String(b.expirationDate)));
+  const nextExp = exp[0];
+  $('memberExpiryLine').innerHTML = nextExp
+    ? `⚠ <b>${fmtNum(nextExp.points)}</b> miles expire ${prettyDate(nextExp.expirationDate)}`
+    : '';
+
+  const mm = s.qualifyingMillionMilerOptions||{};
+  const mmTarget = mm.qualifyingMilesThreshold || 1000000;
+  const mmMiles = mm.totalMmLifetimeMiles!=null ? mm.totalMmLifetimeMiles : (s.totalMmLifetimeMiles||0);
+  const mmPct = mmTarget>0 ? Math.min(100, Math.round((mmMiles/mmTarget)*100)) : 0;
+
+  $('memberDashStats').innerHTML = `
+    <div><div class="st-v">${fmtNum(s.totalQualifyingMiles)}</div><div class="st-l">qualifying miles</div></div>
+    <div><div class="st-v">${fmtNum(s.totalQualifyingSegments)}</div><div class="st-l">segments</div></div>
+    <div><div class="st-v">${mmPct}%</div><div class="st-l">to Million Miler</div></div>`;
+
+  if(p.mgmInviteLink){
+    $('memberInviteBox').innerHTML = `
+      <div class="mpanel">
+        <h3>Invite a friend</h3>
+        <p class="sub">Share your enrolment link — referred sign-ups can earn you bonus miles.</p>
+        <div class="invite-box">
+          <input type="text" readonly value="${escapeHtml(p.mgmInviteLink)}" id="mgmLinkInput">
+          <button class="btn" type="button" id="mgmCopyBtn">Copy</button>
+        </div>
+      </div>`;
+    const copyBtn = $('mgmCopyBtn');
+    copyBtn.addEventListener('click', async ()=>{
+      try{
+        await navigator.clipboard.writeText($('mgmLinkInput').value);
+        copyBtn.textContent='Copied!';
+        setTimeout(()=>{ copyBtn.textContent='Copy'; }, 1500);
+      }catch(e){ $('mgmLinkInput').select(); }
+    });
+  }else{
+    $('memberInviteBox').innerHTML = '';
+  }
 }
 
 /* ---- overview tab ---- */
@@ -174,62 +251,20 @@ function tierGoalHtml(g){
     + tierBar('Qualifying segments', g.segsNow, g.segsTarget, 'segments', g.gold);
 }
 
-function progBar(label, value, target, opts={}){
-  const pct = target>0 ? Math.min(100, (value/target)*100) : 0;
-  const cls = opts.gold ? ' gold' : (pct>=100 ? ' done' : '');
-  return `
-    <div class="prog">
-      <div class="prog-head">
-        <span class="pl">${label}</span>
-        <span class="pv">${fmtNum(value)} / ${fmtNum(target)}${opts.unit?' '+opts.unit:''}</span>
-      </div>
-      <div class="prog-bar"><div class="prog-fill${cls}" style="width:${pct.toFixed(1)}%"></div></div>
-      ${opts.note?`<div class="prog-note">${opts.note}</div>`:''}
-    </div>`;
-}
-
+// Dashboard "Your status" panel: one tier goal at a time (Keep / Upgrade
+// tabs), a headline saying exactly what's still needed, then a miles bar
+// and a segments bar with a plane marker. Million Miler %, expiring miles
+// and the invite box moved to renderDashboardExtras(); the travel snapshot
+// moved to renderMemberProfile()'s Profile & Account panels.
 function renderMemberOverview(){
   const s = memberData.summary;
-  const p = memberData.profile;
-
-  // Nearest expiring bucket for the stat tile.
-  const exp = (s.expirationPoints||[]).slice().sort((a,b)=>String(a.expirationDate).localeCompare(String(b.expirationDate)));
-  const nextExp = exp[0];
 
   const upgrade = (s.qualifyingTierOptions||[])[0];
   const upgradeTier = upgrade ? tierName(upgrade.qualifyingTargetTierCode) : null;
 
-  const mm = s.qualifyingMillionMilerOptions||{};
-  const mmTarget = mm.qualifyingMilesThreshold || 1000000;
-  const mmMiles = mm.totalMmLifetimeMiles!=null ? mm.totalMmLifetimeMiles : (s.totalMmLifetimeMiles||0);
-
-  const ach = s.personalAchieve||{};
-
-  let html = `
-    <div class="mstat-grid">
-      <div class="mstat">
-        <div class="l">Available miles</div>
-        <div class="v">${fmtNum(s.availableBonusMiles)}</div>
-        <div class="s">redeemable now</div>
-      </div>
-      <div class="mstat">
-        <div class="l">Qualifying miles</div>
-        <div class="v">${fmtNum(s.totalQualifyingMiles)}</div>
-        <div class="s">period ends ${prettyDate(s.currentQualifyingPeriodEndDate)}</div>
-      </div>
-      <div class="mstat">
-        <div class="l">Qualifying segments</div>
-        <div class="v">${fmtNum(s.totalQualifyingSegments)}</div>
-        <div class="s">this qualifying period</div>
-      </div>
-    </div>`;
-
-  // Tier progress — VNA-app-style: one goal at a time (Keep / Upgrade tabs),
-  // a headline saying exactly what's still needed, then a miles bar and a
-  // segments bar with a plane marker (either target keeps/earns the tier).
   const maintainDone = (s.qualifyingMilesToMaintain||0)<=0 || (s.qualifyingSegmentsToMaintain||0)<=0;
   const maintainGoal = tierGoalHtml({
-    done: maintainDone,
+    done: maintainDone, gold: true,
     doneText: `${escapeHtml(s.currentTier||'Tier')} secured through ${prettyDate(s.tierMaintainEndDate)}`,
     needMiles: s.qualifyingMilesToMaintain, needSegs: s.qualifyingSegmentsToMaintain,
     deadline: prettyDate(s.tierMaintainEndDate),
@@ -245,9 +280,9 @@ function renderMemberOverview(){
   }) : '';
   // If the current tier is already safe, land the user on the upgrade goal.
   const defaultGoal = (maintainDone && upgrade) ? 'upgrade' : 'maintain';
-  html += `
+  const html = `
     <div class="mpanel">
-      <h3>Tier progress</h3>
+      <h3>Your status</h3>
       <p class="sub">Qualifying period ${prettyDate(s.currentQualifyingPeriodStartDate)} – ${prettyDate(s.currentQualifyingPeriodEndDate)} · reach the miles <em>or</em> the segments target, whichever comes first.</p>
       <div class="tier-tabs" id="tierTabs">
         <button type="button" data-goal="maintain" class="${defaultGoal==='maintain'?'active':''}">Keep ${escapeHtml(s.currentTier||'tier')}</button>
@@ -256,55 +291,6 @@ function renderMemberOverview(){
       <div id="tierGoal-maintain" style="${defaultGoal==='maintain'?'':'display:none;'}">${maintainGoal}</div>
       ${upgrade?`<div id="tierGoal-upgrade" style="${defaultGoal==='upgrade'?'':'display:none;'}">${upgradeGoal}</div>`:''}
     </div>`;
-
-  // Million Miler
-  html += `
-    <div class="mpanel">
-      <h3>Million Miler</h3>
-      ${progBar('Lifetime qualifying miles', mmMiles, mmTarget,
-        { note:`${fmtNum(s.neededMilesToMM)} miles to go · total lifetime miles (incl. bonus): ${fmtNum(s.totalLifetimeMiles)}` })}
-    </div>`;
-
-  // Expiring miles
-  if(exp.length){
-    html += `
-      <div class="mpanel">
-        <h3>Miles expiring</h3>
-        <table class="mtable">
-          <thead><tr><th>Miles</th><th>Expire on</th></tr></thead>
-          <tbody>
-            ${exp.map(e=>{
-              const soon = (new Date(e.expirationDate) - new Date()) < 90*24*3600*1000;
-              return `<tr><td${soon?' class="warn"':''}>${fmtNum(e.points)}</td><td${soon?' class="warn"':''}>${prettyDate(e.expirationDate)}</td></tr>`;
-            }).join('')}
-          </tbody>
-        </table>
-      </div>`;
-  }
-
-  // Travel snapshot (personalAchieve)
-  html += `
-    <div class="mpanel">
-      <h3>Last ${fmtNum(ach.periodRangeByMonth||12)} months</h3>
-      <div class="mstat-grid" style="margin-bottom:0;">
-        <div class="mstat"><div class="l">Trips</div><div class="v">${fmtNum(ach.totalItinerary)}</div></div>
-        <div class="mstat"><div class="l">Airports visited</div><div class="v">${fmtNum(ach.totalAirport)}</div></div>
-        <div class="mstat"><div class="l">Qualifying miles earned</div><div class="v">${fmtNum(ach.totalQualifyingMiles)}</div></div>
-      </div>
-    </div>`;
-
-  // Referral link
-  if(p.mgmInviteLink){
-    html += `
-      <div class="mpanel">
-        <h3>Invite a friend</h3>
-        <p class="sub">Share your enrolment link — referred sign-ups can earn you bonus miles.</p>
-        <div class="invite-box">
-          <input type="text" readonly value="${escapeHtml(p.mgmInviteLink)}" id="mgmLinkInput">
-          <button class="btn" type="button" id="mgmCopyBtn">Copy</button>
-        </div>
-      </div>`;
-  }
 
   $('memberOverview').innerHTML = html;
   const tierTabs = $('tierTabs');
@@ -317,31 +303,47 @@ function renderMemberOverview(){
       });
     });
   });
-  const copyBtn = $('mgmCopyBtn');
-  if(copyBtn) copyBtn.addEventListener('click', async ()=>{
-    try{
-      await navigator.clipboard.writeText($('mgmLinkInput').value);
-      copyBtn.textContent='Copied!';
-      setTimeout(()=>{ copyBtn.textContent='Copy'; }, 1500);
-    }catch(e){ $('mgmLinkInput').select(); }
-  });
 }
 
 /* ---- profile & account tab ---- */
 function infoRow(k, v){
   return `<div class="info-row"><span class="k">${k}</span><span class="v">${v==null||v===''?'—':v}</span></div>`;
 }
+// "31 Jul 2026" (prettyDate's output) -> "2026"; used for the Profile
+// header's "<Tier> member since <year>" line.
+function yearOf(dateStr){
+  const parts = prettyDate(dateStr).split(' ');
+  return parts.length===3 ? parts[2] : '';
+}
+function renderProfileHeader(){
+  const s = memberData.summary;
+  const p = memberData.profile;
+  const tierClass = memberTierClass(s);
+  $('profileHeader').innerHTML = `
+    <span class="avatar-btn av ${tierClass}">${escapeHtml(initialsFrom(s.embossedName))}</span>
+    <div class="name">
+      <div class="n">${escapeHtml(s.embossedName||'')}</div>
+      <div class="s">${escapeHtml(s.currentTier||'Member')} member since ${yearOf(p.enrolmentDate||s.enrolmentDate)}</div>
+    </div>
+    <div class="no">
+      <div class="l">Membership no.</div>
+      <div class="v">${escapeHtml(String(s.identifierNo||p.mainIdentifier||''))}</div>
+    </div>`;
+}
 function renderMemberProfile(){
   const p = memberData.profile;
   const s = memberData.summary;
   const addr = p.address||{};
   const doc = p.personalDocument||{};
+  const ach = s.personalAchieve||{};
   const docType = doc.personalType==='P' ? 'Passport' : (doc.personalType==='I' ? 'ID card' : (doc.personalType||'Document'));
   const phone = addr.phoneNumber ? `+${addr.phoneCountryCode||''} ${addr.phoneNumber}` : (s.mobile ? `+${s.mobile}` : '');
   const email = escapeHtml(addr.email||s.email||'');
   const emailStatus = p.emailConfirmed ? ' <span class="badge-ok">✓ verified</span>' : '';
   const addressParts = [addr.street, addr.city, addr.region, addr.postalCode, addr.country].filter(x=>x&&String(x).trim());
   const channelNames = { V:'Website', M:'Mobile app', A:'Agent / office' };
+
+  renderProfileHeader();
 
   $('memberProfile').innerHTML = `
     <div class="mpanel">
@@ -372,7 +374,14 @@ function renderMemberProfile(){
       </div>
     </div>
     <div class="mpanel">
-      <h3>Account</h3>
+      <h3>Preferences</h3>
+      <div class="info-grid">
+        ${infoRow('Newsletter', p.subscribe?'Subscribed':'Not subscribed')}
+        ${infoRow('Household', s.joinedHousehold?'Joined':'Not joined')}
+      </div>
+    </div>
+    <div class="mpanel">
+      <h3>Membership account</h3>
       <div class="info-grid">
         ${infoRow('Membership no.', escapeHtml(p.mainIdentifier||s.identifierNo||''))}
         ${infoRow('Status', `<span class="${p.status==='A'?'badge-ok':'badge-warn'}">${escapeHtml(p.statusName||s.customerStatusName||'')}</span>`)}
@@ -380,33 +389,37 @@ function renderMemberProfile(){
         ${infoRow('Current tier', `${escapeHtml(s.currentTier||'')} (${prettyDate(s.currentTierStartDate)} → ${prettyDate(s.currentTierEndDate)})`)}
         ${infoRow('Miles balance', fmtNum(p.mainPointsBalance!=null?p.mainPointsBalance:s.availableBonusMiles))}
         ${infoRow('Redemption enabled', p.redemptionEnable?'<span class="badge-ok">Yes</span>':'<span class="badge-warn">No</span>')}
-        ${infoRow('Newsletter', p.subscribe?'Subscribed':'Not subscribed')}
-        ${infoRow('Household', s.joinedHousehold?'Joined':'Not joined')}
+      </div>
+    </div>
+    <div class="mpanel">
+      <h3>Last ${fmtNum(ach.periodRangeByMonth||12)} months</h3>
+      <div class="mstat-grid" style="margin-bottom:0;">
+        <div class="mstat"><div class="l">Trips</div><div class="v">${fmtNum(ach.totalItinerary)}</div></div>
+        <div class="mstat"><div class="l">Airports visited</div><div class="v">${fmtNum(ach.totalAirport)}</div></div>
+        <div class="mstat"><div class="l">Qualifying miles earned</div><div class="v">${fmtNum(ach.totalQualifyingMiles)}</div></div>
       </div>
     </div>`;
 }
 
-/* ---- upcoming flights sidebar ---- */
+/* ---- upcoming journeys (Dashboard) ---- */
 // The member's own last name is what the public PNR endpoints authenticate
 // against, so it comes straight from the loaded profile.
 function memberLastName(){
   return (memberData.profile && memberData.profile.lastName) || '';
 }
 
-function flightRowHtml(f){
+function journeyRouteRowHtml(f){
   const dep = splitIsoDT(f.departureDateTime);
   const arr = splitIsoDT(f.arrivalDateTime);
   return `
-    <div class="${f.flown?'fbubble-flown':''}">
-      <div class="fbubble-route">
-        <span class="ap">${escapeHtml(f.departAirport||'')}</span>
-        <span class="arrow"><span>→</span></span>
-        <span class="ap">${escapeHtml(f.arrivalAirport||'')}</span>
-      </div>
-      <div class="fbubble-sub">
-        <span class="fno">${escapeHtml((f.marketingAirlineCode||'VN'))} ${escapeHtml(f.flightNumber||'')}</span>
-        <span>${dep.date} · ${dep.time}–${arr.time}${f.flown?' · <span class="fbubble-flown-tag">flown</span>':''}</span>
-      </div>
+    <div class="journey-route">
+      <span class="ap">${escapeHtml(f.departAirport||'')}</span>
+      <span class="arrow">✈ — — —</span>
+      <span class="ap">${escapeHtml(f.arrivalAirport||'')}</span>
+    </div>
+    <div class="journey-sub">
+      <span>${escapeHtml((f.marketingAirlineCode||'VN'))} ${escapeHtml(f.flightNumber||'')}</span>
+      <span>${dep.date} · ${dep.time}–${arr.time}${f.flown?' · flown':''}</span>
     </div>`;
 }
 
@@ -417,50 +430,48 @@ function renderMemberFlights(){
     box.innerHTML = '<div class="side-empty">No upcoming flights on your account.</div>';
     return;
   }
-  box.innerHTML = bookings.map((b,i)=>{
+  box.innerHTML = `<div class="journey-row">${bookings.map((b,i)=>{
     const paid = (b.bookingPaymentStatus||'').toLowerCase()==='paid';
     const status = b.bookingPaymentStatus || (b.alreadyTicketed?'Ticketed':'—');
+    const flights = b.flights||[];
+    const dateLabel = flights.length ? splitIsoDT(flights[0].departureDateTime).date : '';
     return `
-      <div class="fbubble" data-idx="${i}" data-pnr="${escapeHtml(b.bookingCode||'')}">
-        <div class="fbubble-head">
-          <div class="fbubble-top">
-            <span class="fbubble-pnr">${escapeHtml(b.bookingCode||'')}</span>
-            <span class="fbubble-status ${paid?'paid':'other'}">${escapeHtml(status)}</span>
-          </div>
-          ${(b.flights||[]).map(flightRowHtml).join('<div style="height:9px;"></div>')}
+      <div class="journey-card" data-idx="${i}" data-pnr="${escapeHtml(b.bookingCode||'')}">
+        <div class="journey-body">
+          <div class="journey-top"><span>${escapeHtml(b.bookingCode||'')}</span><span class="fbubble-status ${paid?'paid':'other'}">${escapeHtml(status)}</span></div>
+          ${flights.map(journeyRouteRowHtml).join('')}
         </div>
-        <div class="fbubble-more"><span>View details</span><span class="caret">▾</span></div>
-        <div class="fbubble-detail" style="display:none;"></div>
+        <div class="journey-foot">
+          <span class="date">${dateLabel}</span>
+          <span class="more"><span>Details</span> <span class="caret">▶</span></span>
+        </div>
+        <div class="journey-overlay"><div class="journey-overlay-inner"></div></div>
       </div>`;
-  }).join('');
+  }).join('')}</div>`;
 
-  box.querySelectorAll('.fbubble').forEach(bubble=>{
-    bubble.addEventListener('click', (e)=>{
-      // Don't collapse when interacting with the expanded detail area.
-      if(e.target.closest('.fbubble-detail')) return;
-      toggleBookingDetail(bubble);
+  box.querySelectorAll('.journey-card').forEach(card=>{
+    card.addEventListener('click', (e)=>{
+      // Don't collapse when interacting with the expanded overlay itself.
+      if(e.target.closest('.journey-overlay')) return;
+      toggleBookingDetail(card);
     });
   });
 }
 
-async function toggleBookingDetail(bubble){
-  const detail = bubble.querySelector('.fbubble-detail');
-  const more = bubble.querySelector('.fbubble-more');
-  const isOpen = detail.style.display !== 'none';
+async function toggleBookingDetail(card){
+  const detail = card.querySelector('.journey-overlay-inner');
+  const moreLabel = card.querySelector('.journey-foot .more span:first-child');
+  const isOpen = card.classList.contains('open');
   if(isOpen){
-    detail.style.display='none';
-    bubble.classList.remove('open');
-    more.querySelector('.caret').textContent='▾';
-    more.querySelector('span').textContent='View details';
+    card.classList.remove('open');
+    if(moreLabel) moreLabel.textContent='Details';
     return;
   }
-  detail.style.display='';
-  bubble.classList.add('open');
-  more.querySelector('.caret').textContent='▴';
-  more.querySelector('span').textContent='Hide details';
+  card.classList.add('open');
+  if(moreLabel) moreLabel.textContent='Hide details';
   if(detail.dataset.loaded) return;
 
-  const pnr = bubble.dataset.pnr;
+  const pnr = card.dataset.pnr;
   const last = memberLastName();
   if(!pnr || !last){
     detail.innerHTML = '<div class="loading">Booking reference unavailable for lookup.</div>';
@@ -728,6 +739,24 @@ function txnRowHtml(t){
     </div>`;
 }
 
+// Groups an already-ordered (desc by date) list into [{label, items}] by
+// calendar month, preserving order — a presentation-only pass, no re-sort.
+const MONTH_NAMES_FULL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+function monthGroups(list){
+  const order = [];
+  const map = {};
+  list.forEach(t=>{
+    const key = String(t.activityDate||'').slice(0,7); // "YYYY-MM"
+    if(!map[key]){
+      const [y,m] = key.split('-').map(Number);
+      map[key] = { label: m ? `${MONTH_NAMES_FULL[m-1]} ${y}` : 'Unknown', items: [] };
+      order.push(key);
+    }
+    map[key].items.push(t);
+  });
+  return order.map(k=>map[k]);
+}
+
 function renderTransactions(){
   const box = $('memberActivity');
   const list = txnFiltered();
@@ -737,7 +766,9 @@ function renderTransactions(){
     `<button type="button" data-filter="${f.id}" class="${txnState.filter===f.id?'active':''}">${f.label}</button>`
   ).join('')}</div>`;
 
-  const rows = visible.length ? visible.map(txnRowHtml).join('') : '<div class="empty-row">No transactions in this category yet.</div>';
+  const rows = visible.length
+    ? monthGroups(visible).map(g=>`<div class="txn-month-head">${escapeHtml(g.label)}</div>${g.items.map(txnRowHtml).join('')}`).join('')
+    : '<div class="empty-row">No transactions in this category yet.</div>';
 
   const more = list.length > txnState.shown
     ? `<button class="txn-more" id="txnMoreBtn" type="button">Show ${Math.min(TXN_PAGE_SIZE, list.length-txnState.shown)} more (${list.length-txnState.shown} remaining)</button>`
@@ -811,18 +842,64 @@ function renderTxnDetail(d){
   return html || '<div class="loading">No extra details for this transaction.</div>';
 }
 
+/* ---- Dashboard "Latest activity" preview (top 3, reuses the Miles
+   Activity list's own state/fetch as the single source of truth) ---- */
+function activityPreviewRowHtml(t){
+  const kind = txnKind(t);
+  const miles = Number(t.bonusMiles)||0;
+  const date = prettyDate(String(t.activityDate||'').slice(0,10));
+  const title = escapeHtml(t.type||t.transactionGroupName||'Transaction');
+  return `
+    <div class="activity-preview-row">
+      <span class="d">${date}</span>
+      <span class="t">${title}</span>
+      <span class="a ${kind==='spent'?'neg':'pos'}">${kind==='spent'?'−':'+'}${fmtNum(Math.abs(miles))}</span>
+    </div>`;
+}
+function renderDashboardActivityPreview(){
+  if(!txnState.loaded){
+    if(!txnState.loading) initTransactionsTab().then(renderDashboardActivityPreview);
+    return;
+  }
+  const top3 = txnState.items.slice(0,3);
+  $('memberActivityPreview').innerHTML = top3.length
+    ? top3.map(activityPreviewRowHtml).join('')
+    : '<div class="empty-row">No activity yet.</div>';
+  $('memberSeeAllBtn').textContent = `See all ${txnState.items.length} →`;
+}
+
+/* ---- Profile view (Miles Activity / Profile & Account) — reached via the
+   avatar or "See all", not a top-nav tab ---- */
+function showProfileView(opts={}){
+  initMemberTab();
+  document.querySelectorAll('#topTabs button').forEach(b=>b.classList.remove('active'));
+  ['tabMember','tabMileage','tabRewards'].forEach(id=>{ $(id).style.display='none'; });
+  $('viewProfile').style.display='';
+  if(opts.tab){
+    const btn = document.querySelector(`#memberTabs button[data-mtab="${opts.tab}"]`);
+    if(btn) btn.click();
+  }
+  window.scrollTo({top:0});
+}
+function hideProfileView(){
+  $('viewProfile').style.display='none';
+  showTab('member');
+}
+
 /* ---- wiring ---- */
 $('memberSigninBtn').addEventListener('click', ()=>openAuthModal('member'));
 $('memberRefreshBtn').addEventListener('click', ()=>{
   initMemberTab(true);
   if(txnState.loaded) initTransactionsTab(true);
 });
+$('avatarBtn').addEventListener('click', ()=>showProfileView());
+$('profileBackBtn').addEventListener('click', (e)=>{ e.preventDefault(); hideProfileView(); });
+$('memberSeeAllBtn').addEventListener('click', (e)=>{ e.preventDefault(); showProfileView({tab:'activity'}); });
 
 document.querySelectorAll('#memberTabs button').forEach(b=>{
   b.addEventListener('click', ()=>{
     document.querySelectorAll('#memberTabs button').forEach(x=>x.classList.toggle('active',x===b));
     const t=b.dataset.mtab;
-    $('memberOverview').style.display = t==='overview' ? '' : 'none';
     $('memberActivity').style.display = t==='activity' ? '' : 'none';
     $('memberProfile').style.display  = t==='profile'  ? '' : 'none';
     // Lazy: the two list calls only happen the first time the tab is opened.
@@ -838,6 +915,7 @@ onAuthChanged(()=>{
   Object.keys(txnDetailCache).forEach(k=>delete txnDetailCache[k]);
   txnDetailFetching.clear();
   $('memberActivity').innerHTML='';
+  if($('viewProfile').style.display !== 'none' && !token()) hideProfileView();
   if($('tabMember').style.display !== 'none'){
     initMemberTab();
     const activeTab = document.querySelector('#memberTabs button.active');

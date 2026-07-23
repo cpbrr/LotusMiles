@@ -31,7 +31,7 @@ function pinPreferredCodes(list, preferred){
 const THEME_STORAGE_KEY = 'lmh-theme';
 // Must match --bg-2 in app.css exactly (light / dark), since this is what
 // paints the top pull-down overscroll strip on mobile browsers.
-const THEME_COLOR = { light: '#e9edf4', dark: '#0f141d' };
+const THEME_COLOR = { light: '#e9edf4', dark: '#0c1018' };
 function applyTheme(theme){
   if(theme === 'dark') document.documentElement.dataset.theme = 'dark';
   else delete document.documentElement.dataset.theme;

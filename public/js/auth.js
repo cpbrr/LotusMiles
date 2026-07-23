@@ -51,6 +51,10 @@ function setConn(ok){
   $('connDot').className = 'dot' + (ok ? ' ok' : '');
   $('connText').textContent = ok ? (connectedMemberNumber || 'Signed in') : 'Not signed in';
   $('topLogoutBtn').style.display = ok ? '' : 'none';
+  // Avatar replaces the "not signed in" pill once connected; the pill's own
+  // click handler / text logic are unchanged, it's just invisible now.
+  $('avatarBtn').style.display = ok ? '' : 'none';
+  $('connPill').style.display = ok ? 'none' : '';
   if(!ok){
     connectedMemberNumber = '';
     setAppTierClass('');
